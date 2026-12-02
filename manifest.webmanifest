@@ -1,12 +1,22 @@
 {
   "name": "Monster Music",
   "short_name": "Monster Music",
-  "description": "Il tuo lettore musicale.",
+  "description": "Il tuo lettore musicale offline.",
   "lang": "it",
-  "id": "/",
-  "start_url": "./index.html",
+  "id": "./",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  },
   "orientation": "portrait",
   "background_color": "#0b0506",
   "theme_color": "#0b0506",
