@@ -906,8 +906,8 @@ html[data-style="natura"][data-season="inverno"] .ffoot::before{background:url("
 /* ===== v60: Rilevamento versioni modificate / remix ===== */
 .origline{text-align:center;color:var(--ink2);font-size:15.5px;margin:-4px 0 8px}
 .origline .linkish{color:var(--violet);font-weight:600}
-#remixWrap,#albumOnlineWrap,#coverTapWrap{display:flex;flex-direction:column;gap:12px;margin:0!important}
-#remixWrap[hidden],#albumOnlineWrap[hidden],#coverTapWrap[hidden]{display:none!important}
+#remixWrap,#albumOnlineWrap,#genreOnlineWrap,#coverTapWrap{display:flex;flex-direction:column;gap:12px;margin:0!important}
+#remixWrap[hidden],#albumOnlineWrap[hidden],#genreOnlineWrap[hidden],#coverTapWrap[hidden]{display:none!important}
 
 /* ===== v62: Compatibilità APK Capacitor (safe-area edge-to-edge) ===== */
 #dock{contain:layout style}#nav{transform:translateZ(0)}#navind{will-change:transform,width,opacity}
@@ -1114,7 +1114,7 @@ function load(){
   return {songs:[],folders:[],playlists:[],history:[]};
 }
 let S=load();
-S.settings=Object.assign({theme:'auto',persona:{tone:'def',addr:'libero',emoji:'def',text:''},themes:[],bgs:[],bgId:'',lowPower:false,playerView:'disc',coverTap:false,haptic:true,fastSide:'right',discMode:'velocita',discSpin:true,animBg:true,eqOn:false,eqPreset:'flat',eqGains:[0,0,0,0,0],coverShape:'theme',anim:true,comments:true,detectRemixes:true,remixOnline:false,albumOnline:false,lyrTranslate:false,wrappedAuto:true,wrappedOnlyDec:true,wrappedHideY:0,sort:'az',sortRev:false,folderSortRev:false,foldersListSort:'az',foldersListRev:false,plListSort:'az',plListRev:false,pinnedFolders:[],pinnedPlaylists:[],offlineInfo:false,aiRecommendExternal:false,style:'inferno',natSeason:'classico',btn:'m3',repeat:'off',shuffle:false,useProfile:true,apiKey:'',geminiKey:'',geminiModel:'gemini-3.8-flash',aiEngine:'auto',aiName:'',aiOpen:'button',covers:'own',libMode:'folders',kbAuto:false,fastScroll:true,glass:14,m3Glass:false,folderSort:'az',blur:18,custom:{bg:'#0b0506',ink:'#f7ece8',c1:'#e11d2a',c2:'#ff8a00',c3:'#7b4dff',icon:'mm',round:'soft'}},S.settings||{});
+S.settings=Object.assign({theme:'auto',persona:{tone:'def',addr:'libero',emoji:'def',text:''},themes:[],bgs:[],bgId:'',lowPower:false,playerView:'disc',coverTap:false,haptic:true,fastSide:'right',discMode:'velocita',discSpin:true,animBg:true,eqOn:false,eqPreset:'flat',eqGains:[0,0,0,0,0],coverShape:'theme',anim:true,comments:true,detectRemixes:true,remixOnline:false,albumOnline:false,genreOnline:true,lyrTranslate:false,wrappedAuto:true,wrappedOnlyDec:true,wrappedHideY:0,sort:'az',sortRev:false,folderSortRev:false,foldersListSort:'az',foldersListRev:false,plListSort:'az',plListRev:false,pinnedFolders:[],pinnedPlaylists:[],offlineInfo:false,aiRecommendExternal:false,style:'inferno',natSeason:'classico',btn:'m3',repeat:'off',shuffle:false,useProfile:true,apiKey:'',geminiKey:'',geminiModel:'gemini-3.8-flash',aiEngine:'auto',aiName:'',aiOpen:'button',covers:'own',libMode:'folders',kbAuto:false,fastScroll:true,glass:14,m3Glass:false,folderSort:'az',blur:18,custom:{bg:'#0b0506',ink:'#f7ece8',c1:'#e11d2a',c2:'#ff8a00',c3:'#7b4dff',icon:'mm',round:'soft'}},S.settings||{});
 S.settings.discSpin=true;
 if(!Array.isArray(S.settings.bgs))S.settings.bgs=[];
 if(!Array.isArray(S.settings.pinnedFolders))S.settings.pinnedFolders=[];
@@ -1885,6 +1885,37 @@ const hasOrigArtist=(s,name)=>{const k=akey(name);return origArtistsOf(s).some(a
 const hasArtist=(s,name)=>hasOwnArtist(s,name)||hasOrigArtist(s,name);
 const artistDisplay=s=>songArtists(s).join(', ');
 const albumDisplay=s=>{if(!s)return '';const w=S.settings.albumOnline&&!s.webAlbumOff&&s.webAlbum?String(s.webAlbum).trim():'';return w||String(s.album||'').trim()};
+const BOGUS_GENRE_RE=/^(music|musica|musica\s+varia|other|altro|unknown|sconosciut[oa]|none|nessuno|n\/?a|null|undefined|various|vari|misc|miscellaneous|general|generale|audio|track|traccia|song|canzone|mp3|youtube|yt|download|downloads|importati|file\s+aggiunti|genre|genere|default|untitled|unspecified|custom|sound|video|clip|playlist|favorites|favourites|preferiti|people\s*(&|and|e)\s*blogs?|persone\s+e\s+blog|entertainment|intrattenimento|gaming|videogiochi|film\s*(&|and|e)\s*animation|film\s+e\s+animazioni|comedy|commedia|education|istruzione|howto\s*(&|and|e)\s*style|guide\s+e\s+fai\s+da\s+te|news\s*(&|and|e)\s*politics|notizie\s+e\s+politica|nonprofits?\s*(&|and|e)\s*activism|pets\s*(&|and|e)\s*animals|science\s*(&|and|e)\s*technology|scienza\s+e\s+tecnologia|sports?|travel\s*(&|and|e)\s*events|viaggi\s+ed\s+eventi|autos?\s*(&|and|e)\s*vehicles|auto\s+e\s+motori|shows?|trailers?|shorts|vlogs?|blogs?|musica\s+e\s+audio|spoken\s+word)$/i;
+const GENRE_NORM_MAP={
+  'hip-hop/rap':'Hip-Hop / Rap','hip hop/rap':'Hip-Hop / Rap','hip-hop':'Hip-Hop / Rap','hip hop':'Hip-Hop / Rap','rap':'Rap','trap':'Trap','drill':'Drill',
+  'r&b/soul':'R&B / Soul','r&b':'R&B / Soul','soul':'Soul','funk':'Funk','disco':'Disco',
+  'rock':'Rock','hard rock':'Hard Rock','heavy metal':'Heavy Metal','metal':'Metal','metalcore':'Metalcore','nu metal':'Nu Metal','alternative':'Alternative','alternative rock':'Alternative Rock','indie rock':'Indie Rock','indie':'Indie','punk':'Punk','punk rock':'Punk Rock','pop punk':'Pop Punk','grunge':'Grunge','classic rock':'Classic Rock','progressive rock':'Progressive Rock','post-rock':'Post-Rock','garage rock':'Garage Rock','psychedelic rock':'Psychedelic Rock',
+  'pop':'Pop','pop rock':'Pop Rock','synthpop':'Synthpop','synth-pop':'Synthpop','k-pop':'K-Pop','j-pop':'J-Pop','electropop':'Electropop','dance pop':'Dance Pop','indie pop':'Indie Pop','italian pop':'Pop Italiano','pop italiano':'Pop Italiano',
+  'electronic':'Elettronica','elettronica':'Elettronica','edm':'EDM','dance':'Dance','house':'House','techno':'Techno','trance':'Trance','dubstep':'Dubstep','drum and bass':'Drum & Bass','drum & bass':'Drum & Bass','dnb':'Drum & Bass','hardstyle':'Hardstyle','phonk':'Phonk','drift phonk':'Phonk','synthwave':'Synthwave','retrowave':'Synthwave','lo-fi':'Lo-Fi','lofi':'Lo-Fi','chillout':'Chillout','ambient':'Ambient','breakbeat':'Breakbeat','hyperpop':'Hyperpop',
+  'soundtrack':'Colonna sonora','colonna sonora':'Colonna sonora','anime':'Anime','video game':'Colonna sonora videogiochi','score':'Colonna sonora',
+  'jazz':'Jazz','blues':'Blues','classical':'Classica','classica':'Classica','folk':'Folk','country':'Country','reggae':'Reggae','reggaeton':'Reggaeton','latin':'Latina','latina':'Latina','ska':'Ska','gospel':'Gospel','singer/songwriter':'Cantautorato','cantautorato':'Cantautorato','world':'World','acoustic':'Acustica','instrumental':'Strumentale'
+};
+const GENRE_EMOJI_RE=/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/u;
+function cleanRealGenre(raw){
+  let s=String(raw||'').trim();
+  if(!s)return '';
+  s=s.replace(/^\(\d+\)\s*/,'').replace(/\s{2,}/g,' ').trim();
+  if(!s||s.length<2||s.length>36)return '';
+  if(/^\(?\d+\)?$/.test(s))return '';
+  if(/https?:\/\/|www\.|\.(com|net|org|it|mp3|opus|m4a)\b/i.test(s))return '';
+  if(GENRE_EMOJI_RE.test(s))return '';
+  if(BOGUS_GENRE_RE.test(s))return '';
+  const low=s.toLowerCase();
+  if(GENRE_NORM_MAP[low])return GENRE_NORM_MAP[low];
+  return s;
+}
+function genreDisplay(s){
+  if(!s)return '';
+  if(s.genreEdited&&s.genre){const eg=cleanRealGenre(s.genre);return eg||String(s.genre).trim()}
+  if(S.settings.genreOnline!==false&&!s.webGenreOff&&s.webGenre){const wg=cleanRealGenre(s.webGenre);if(wg)return wg}
+  const fg=cleanRealGenre(s.genre);
+  return fg||'';
+}
 const artistLinks=s=>songArtists(s).map(a=>`<button class="linkish" data-a="goart" data-id="${esc(a)}">${esc(a)}</button>`).join(', ');
 const origArtistLinks=s=>origArtistsOf(s).map(a=>`<button class="linkish" data-a="goart" data-id="${esc(a)}">${esc(a)}</button>`).join(', ');
 const artists=()=>{const m=new Map();S.songs.forEach(s=>{for(const a of allArtistsOf(s)){const k=akey(a);if(!m.has(k))m.set(k,a)}});return [...m.values()].sort((a,b)=>a.localeCompare(b))};
@@ -1978,7 +2009,7 @@ function requestSongAiComment(s,force){
   const tot=plays(s.id),wk=S.history.filter(e=>String(e.s)===String(s.id)&&e.t>Date.now()-7*DAY).length;
   const PS=personaParts(),prof=S.settings.useProfile?profText():'',N=AIN();
   const playDesc=tot===0?'0 ascolti completati (è la prima volta che la mette o non l\'ha mai finita: NON dire che la ascolta già spesso!)':`${tot} ascolti totali (${wk} negli ultimi 7 giorni)`;
-  const prompt=`${NOWS()} Sei ${N}, assistente musicale di Monster Music. Personalità: ${PS.tone}.${PS.addr} ${PS.emoji} ${PS.text?'Istruzioni utente: '+PS.text+'. ':''}${prof?'Profilo utente: '+prof+'. ':''}Scrivi UN SOLO commento breve, originale e naturale in italiano (massimo 2 frasi) sulla canzone seguente, senza virgolette esterne né prefissi.\nTitolo: ${s.title}\nArtista: ${s.artist}${albumDisplay(s)?'\nAlbum: '+albumDisplay(s):''}${s.year?'\nAnno: '+s.year:''}${s.genre?'\nGenere: '+s.genre:''}\nAscolti dell'utente: ${playDesc}\nEvita frasi fatte come "merita più spazio" o "sta diventando un'abitudine". Sii spontaneo e pertinente al brano e ai numeri reali.`;
+  const prompt=`${NOWS()} Sei ${N}, assistente musicale di Monster Music. Personalità: ${PS.tone}.${PS.addr} ${PS.emoji} ${PS.text?'Istruzioni utente: '+PS.text+'. ':''}${prof?'Profilo utente: '+prof+'. ':''}Scrivi UN SOLO commento breve, originale e naturale in italiano (massimo 2 frasi) sulla canzone seguente, senza virgolette esterne né prefissi.\nTitolo: ${s.title}\nArtista: ${s.artist}${albumDisplay(s)?'\nAlbum: '+albumDisplay(s):''}${s.year?'\nAnno: '+s.year:''}${genreDisplay(s)?'\nGenere: '+genreDisplay(s):''}\nAscolti dell'utente: ${playDesc}\nEvita frasi fatte come "merita più spazio" o "sta diventando un'abitudine". Sii spontaneo e pertinente al brano e ai numeri reali.`;
   const p=aiQuickGenerate(prompt).then(txt=>{
     aiReqMap.delete(key);
     if(txt){
@@ -2105,7 +2136,7 @@ function syncFromNative(ev){
     if(ns){
       S.recentPlayed=[String(ns.id),...(S.recentPlayed||[]).map(String).filter(x=>x!==String(ns.id))].slice(0,20);
       save();
-      lyrAuto(ns);remixAuto(ns);albumAuto(ns);offlineInfoAuto(ns);markNow();
+      lyrAuto(ns);remixAuto(ns);albumAuto(ns);genreAuto(ns);offlineInfoAuto(ns);markNow();
       if(sheetKind==='player')updatePlayer();
       if(ui.tab==='home'&&!ui.hq){const rl=$('#resumeList');if(rl){const rec=getResumeSongs();rl.innerHTML=rec.map(x=>row(x)).join('');markNow(true)}}
     }
@@ -2146,7 +2177,7 @@ function startCur(){
     const fp=capFP();
     fp.nativePlayQueue({queue:nq,index:ni,shuffle:!!S.settings.shuffle,repeat:S.settings.repeat||'off',speed:1}).catch(()=>{});
     if(S.settings.eqOn)eqApply();
-    save();renderMini();lyrAuto(s);remixAuto(s);albumAuto(s);offlineInfoAuto(s);if(sheetKind==='player')updatePlayer();markNow();kickDisc();
+    save();renderMini();lyrAuto(s);remixAuto(s);albumAuto(s);genreAuto(s);offlineInfoAuto(s);if(sheetKind==='player')updatePlayer();markNow();kickDisc();
     if(ui.tab==='top')softRefresh();
     if(ui.tab==='home'&&!ui.hq){const rl=$('#resumeList');if(rl){const rec=getResumeSongs();rl.innerHTML=rec.map(x=>row(x)).join('');markNow(true)}}
     return;
@@ -2169,7 +2200,7 @@ function startCur(){
     }else P.switching=false;
   }else P.audio.pause();
   P.heard=0;P.lp=0;P.counted=false;save();mediaMeta();mediaState();saveNowPlaying();
-  renderMini();lyrAuto(s);remixAuto(s);albumAuto(s);offlineInfoAuto(s);if(sheetKind==='player')updatePlayer();markNow();kickDisc();
+  renderMini();lyrAuto(s);remixAuto(s);albumAuto(s);genreAuto(s);offlineInfoAuto(s);if(sheetKind==='player')updatePlayer();markNow();kickDisc();
   if(ui.tab==='top')softRefresh();
   if(ui.tab==='home'&&!ui.hq){const rl=$('#resumeList');if(rl){const rec=getResumeSongs();rl.innerHTML=rec.map(x=>row(x)).join('');markNow(true)}}
 }
@@ -2398,7 +2429,7 @@ const sortBar=(ddHtml,act,rev)=>`<div class="sortbar">${ddHtml}<button type="but
 function songList(list,act){ui.ctx=list.map(s=>s.id);return list.length?`<div class="list">${list.map(s=>row(s,act)).join('')}</div>`:`<div class="empty sk">Qui non c'è ancora nessun brano.</div>`}
 function brList(){
   let l=[...S.songs];const q=norm(ui.q);
-  if(q)l=l.filter(s=>norm([s.title,s.artist,artistDisplay(s),...origArtistsOf(s),s.album,albumDisplay(s),s.genre].join(' ')).includes(q));
+  if(q)l=l.filter(s=>norm([s.title,s.artist,artistDisplay(s),...origArtistsOf(s),s.album,albumDisplay(s),genreDisplay(s)].join(' ')).includes(q));
   const so={az:(a,b)=>a.title.localeCompare(b.title),artist:(a,b)=>a.artist.localeCompare(b.artist)||a.title.localeCompare(b.title),most:(a,b)=>plays(b.id)-plays(a.id),recent:(a,b)=>lastPlay(b.id)-lastPlay(a.id),added:(a,b)=>addedOf(b)-addedOf(a)||a.title.localeCompare(b.title)};
   l.sort(so[ui.sort]||so.az);
   if(ui.sortRev)l.reverse();
@@ -2595,7 +2626,7 @@ function homeBody(q){
   q=norm(q);
   if(!S.songs.length){ui.ctx=[];return emptyLib()}
   if(q){
-    const ss=S.songs.filter(s=>norm([s.title,s.artist,artistDisplay(s),...origArtistsOf(s),s.album,albumDisplay(s),s.genre].join(' ')).includes(q)).slice(0,40);
+    const ss=S.songs.filter(s=>norm([s.title,s.artist,artistDisplay(s),...origArtistsOf(s),s.album,albumDisplay(s),genreDisplay(s)].join(' ')).includes(q)).slice(0,40);
     const aa=artists().filter(a=>norm(a).includes(q)).slice(0,10);
     ui.ctx=ss.map(s=>s.id);
     const arow=n=>`<button class="row sk" data-a="goart" data-id="${esc(n)}" style="text-align:left;width:100%">${acov(n)}<div class="rowmain"><div><div class="t">${esc(n)}</div><div class="s">${S.songs.filter(s=>hasArtist(s,n)).length} brani</div></div></div></button>`;
@@ -2695,11 +2726,11 @@ function vOpzioni(){
   <div class="bar"><input id="tname" class="field" placeholder="Nome del tema" maxlength="24" style="flex:1;min-width:0"><button class="btn" data-a="tsave">${ic('plus')} Salva</button></div>
   ${(s.themes||[]).map((t,i)=>setRow(esc(t.name),'','<span class="bar" style="margin:0;gap:8px;flex-wrap:nowrap"><button class="btn alt" data-a="tload" data-id="'+i+'">Applica</button><button class="btn bad" data-a="tdel" data-id="'+i+'">'+ic('trash')+'</button></span>')).join('')}`:''}`)}
   ${acc('ia','Intelligenza artificiale','Motore, nome, tastiera, come si apre',aiSettings())}
-  ${acc('ascolto','Ascolto e navigazione','Lettore, testi, libreria, scorrimento',`${setRow('Scorrimento rapido','Una striscia sul lato nelle liste (nascosta nella Home): toccala e trascina per scorrere veloce.',sw('fastScroll','Scorrimento rapido'))+`<div id="fsideWrap"${S.settings.fastScroll===false?' hidden':''}><div class="t" style="margin-top:14px">Lato dello scorrimento rapido</div>${seg('fside',S.settings.fastSide||'right',[['right','Destra'],['left','Sinistra'],['both','Entrambi']])}</div>`+setRow('Vibrazione','Piccola vibrazione quando riproduci, selezioni o tieni premuto. Solo sui telefoni che la supportano.',sw('haptic','Vibrazione'))+`<div class="t" style="margin-top:16px">Aspetto del lettore</div><div class="s" style="white-space:normal">Scegli se vedere il disco che ruota (puoi girarlo con il dito per cambiare velocità) oppure la copertina della canzone.</div>${seg('pview',S.settings.playerView||'disc',[['disc','Disco'],['cover','Icona della canzone']])}<div id="coverTapWrap"${(S.settings.playerView||'disc')==='cover'?'':' hidden'}>${setRow('Copertina interattiva','Tocca una volta l\'immagine per mettere in pausa o riprendere; tocca due volte a sinistra per tornare indietro di 10s o a destra per andare avanti di 10s.',sw('coverTap','Copertina interattiva'))}</div>`}<div class="t secsep">Testi delle canzoni</div>${setRow('Cerca i testi online','Se il file non ha il testo, lo cerco su LRCLIB (database libero) solo quando apri «Testo». Il testo nel file ha sempre la precedenza. Serve la connessione. I testi restano protetti da copyright: usali solo per uso personale.',sw('lyrOnline','Cerca testi online'))}${setRow('Traduci automaticamente i testi in italiano','Se il testo è in un\'altra lingua, mostra la traduzione verso per verso appena apri «Testo».',sw('lyrTranslate','Traduci testi in italiano'))}<div class="t secsep">Nome reale degli album</div>${setRow('Usa il vero nome dell\'album (online)','Sostituisce il nome dell\'album salvato nel file con quello ufficiale cercato su internet (iTunes / LRCLIB). Serve la connessione.',sw('albumOnline','Usa il vero nome dell\'album'))}<div id="albumOnlineWrap"${S.settings.albumOnline?'':' hidden'}><div class="bar"><button class="btn alt" data-a="scanalbums">${ic('refresh')} Cerca album per tutta la libreria</button><button class="btn alt" data-a="scanalbumsforce">Ricerca di nuovo tutti</button></div><div class="s" id="albumStat" style="white-space:normal">${(()=>{const n=S.songs.filter(x=>!x.webAlbumOff&&x.webAlbum).length;return n?`${n} ${n===1?'brano ha':'brani hanno'} il nome dell\'album reale trovato online.`:`Nessun album cercato ancora: viene cercato in automatico mentre ascolti oppure premi il tasto qui sopra.`})()}</div></div><div class="t secsep">Informazioni offline sui brani</div>${setRow('Scarica informazioni per uso offline','Scarica e salva sul telefono testi, riassunti dei testi, curiosità, date di uscita e biografie degli artisti così da poterli leggere anche senza connessione.',sw('offlineInfo','Scarica informazioni per uso offline'))}<div id="offInfoWrap"><div class="bar">${S.settings.offlineInfo?(offInfoBusy?`<button class="btn bad" data-a="dlinfostop">Ferma download</button>`:`<button class="btn alt" data-a="dlinfo">${ic('down')} Scarica info per tutta la libreria</button>`):''}<button class="btn bad" data-a="clrinfo">${ic('trash')} Cancella info salvate</button></div><div class="prog" id="offInfoProg"${offInfoBusy?'':' hidden'}><i></i></div><div class="s" id="offInfoStat">${offlineInfoStatsText()}</div></div><div class="t secsep">Monster Wrapped</div>${setRow('Crea Wrapped automaticamente a fine anno','A dicembre prepara da solo il tuo riepilogo annuale e mostra il banner nella Home.',sw('wrappedAuto','Wrapped automatico a fine anno'))}${setRow('Mostra Wrapped solo a dicembre','Mostra il banner in Home e la scheda in Top solo nel mese di dicembre. Spegnilo per mostrarlo tutto l\'anno.',sw('wrappedOnlyDec','Mostra Wrapped solo a dicembre'))}<div class="bar"><button class="btn" data-a="wcreate" data-id="${new Date().getFullYear()}">✨ Crea Wrapped ${new Date().getFullYear()} adesso</button></div><div class="t secsep">Versioni modificate e remix</div>${setRow('Rileva versioni modificate (slowed, remix…)','Riconosce automaticamente brani slowed, sped up, nightcore, hoodtrap, remix o edit di DJ e li mostra anche nel profilo dell\'autore originale.',sw('detectRemixes','Rileva versioni modificate'))}<div id="remixWrap"${S.settings.detectRemixes===false?' hidden':''}>${setRow('Cerca l\'autore originale online','Se il cantante originale non è scritto nel titolo e non è in libreria, lo cerca online (LRCLIB / iTunes) come fa per i testi. Serve la connessione.',sw('remixOnline','Cerca autore originale online'))}<div class="bar"><button class="btn alt" data-a="scanremixes">${ic('refresh')} Analizza la libreria ora</button></div><div class="s" id="remixStat" style="white-space:normal">${(()=>{const linked=S.songs.filter(x=>origArtistsOf(x).length>0).length;return linked?`${linked} ${linked===1?'brano modificato collegato':'brani modificati collegati'} all'autore originale.`:'Nessun brano modificato collegato finora.'})()}</div></div><div class="t secsep">Libreria · barra in basso</div><div class="s">Cartelle: una per genere o raccolta importata. Playlist: raccolte scelte a mano. Entrambe: tutte e due.</div>${lib}<div class="t" style="margin-top:14px">Come si vedono cartelle e playlist</div>${seg('libview',s.libView||'cards',[['cards','Schede'],['list','Elenco']])}<div class="t" style="margin-top:14px">Ordine iniziale dei brani</div>${so}<div class="t" style="margin-top:14px">Ordine dei brani dentro le cartelle</div>${seg('fsort',S.settings.folderSort||'az',FSL)}<div class="bar"><button class="btn alt" data-a="retag">${ic('refresh')} Rileggi tag e copertine</button></div><p class="sub">${S.songs.length} brani · ${artists().length} artisti · ${folders().length} cartelle · ${S.playlists.length} playlist. Spazio usato: <span id="stor">…</span></p>`)}
+  ${acc('ascolto','Ascolto e navigazione','Lettore, testi, libreria, scorrimento',`${setRow('Scorrimento rapido','Una striscia sul lato nelle liste (nascosta nella Home): toccala e trascina per scorrere veloce.',sw('fastScroll','Scorrimento rapido'))+`<div id="fsideWrap"${S.settings.fastScroll===false?' hidden':''}><div class="t" style="margin-top:14px">Lato dello scorrimento rapido</div>${seg('fside',S.settings.fastSide||'right',[['right','Destra'],['left','Sinistra'],['both','Entrambi']])}</div>`+setRow('Vibrazione','Piccola vibrazione quando riproduci, selezioni o tieni premuto. Solo sui telefoni che la supportano.',sw('haptic','Vibrazione'))+`<div class="t" style="margin-top:16px">Aspetto del lettore</div><div class="s" style="white-space:normal">Scegli se vedere il disco che ruota (puoi girarlo con il dito per cambiare velocità) oppure la copertina della canzone.</div>${seg('pview',S.settings.playerView||'disc',[['disc','Disco'],['cover','Icona della canzone']])}<div id="coverTapWrap"${(S.settings.playerView||'disc')==='cover'?'':' hidden'}>${setRow('Copertina interattiva','Tocca una volta l\'immagine per mettere in pausa o riprendere; tocca due volte a sinistra per tornare indietro di 10s o a destra per andare avanti di 10s.',sw('coverTap','Copertina interattiva'))}</div>`}<div class="t secsep">Testi delle canzoni</div>${setRow('Cerca i testi online','Se il file non ha il testo, lo cerco su LRCLIB (database libero) solo quando apri «Testo». Il testo nel file ha sempre la precedenza. Serve la connessione. I testi restano protetti da copyright: usali solo per uso personale.',sw('lyrOnline','Cerca testi online'))}${setRow('Traduci automaticamente i testi in italiano','Se il testo è in un\'altra lingua, mostra la traduzione verso per verso appena apri «Testo».',sw('lyrTranslate','Traduci testi in italiano'))}<div class="t secsep">Nome reale degli album</div>${setRow('Usa il vero nome dell\'album (online)','Sostituisce il nome dell\'album salvato nel file con quello ufficiale cercato su internet (iTunes / LRCLIB). Serve la connessione.',sw('albumOnline','Usa il vero nome dell\'album'))}<div id="albumOnlineWrap"${S.settings.albumOnline?'':' hidden'}><div class="bar"><button class="btn alt" data-a="scanalbums">${ic('refresh')} Cerca album per tutta la libreria</button><button class="btn alt" data-a="scanalbumsforce">Ricerca di nuovo tutti</button></div><div class="s" id="albumStat" style="white-space:normal">${(()=>{const n=S.songs.filter(x=>!x.webAlbumOff&&x.webAlbum).length;return n?`${n} ${n===1?'brano ha':'brani hanno'} il nome dell\'album reale trovato online.`:`Nessun album cercato ancora: viene cercato in automatico mentre ascolti oppure premi il tasto qui sopra.`})()}</div></div><div class="t secsep">Generi musicali reali</div>${setRow('Cerca i veri generi musicali online','Ignora i nomi delle cartelle e tag generici (come «Music» o «People & Blogs») e cerca su internet il vero genere musicale di ogni brano (iTunes / MusicBrainz).',sw('genreOnline','Cerca i veri generi musicali online'))}<div id="genreOnlineWrap"${S.settings.genreOnline===false?' hidden':''}><div class="bar">${genreBusy?`<button class="btn bad" data-a="scangenresstop">Ferma ricerca</button>`:`<button class="btn alt" data-a="scangenres">${ic('refresh')} Cerca generi per tutta la libreria</button><button class="btn alt" data-a="scangenresforce">Ricerca di nuovo tutti</button>`}</div><div class="prog" id="genreProg"${genreBusy?'':' hidden'}><i></i></div><div class="s" id="genreStat">${(()=>{const n=S.songs.filter(x=>!!genreDisplay(x)).length;return `${n} di ${S.songs.length} brani hanno un genere musicale reale.`})()}</div></div><div class="t secsep">Informazioni offline sui brani</div>${setRow('Scarica informazioni per uso offline','Scarica e salva sul telefono testi, riassunti dei testi, curiosità, date di uscita e biografie degli artisti così da poterli leggere anche senza connessione.',sw('offlineInfo','Scarica informazioni per uso offline'))}<div id="offInfoWrap"><div class="bar">${S.settings.offlineInfo?(offInfoBusy?`<button class="btn bad" data-a="dlinfostop">Ferma download</button>`:`<button class="btn alt" data-a="dlinfo">${ic('down')} Scarica info per tutta la libreria</button>`):''}<button class="btn bad" data-a="clrinfo">${ic('trash')} Cancella info salvate</button></div><div class="prog" id="offInfoProg"${offInfoBusy?'':' hidden'}><i></i></div><div class="s" id="offInfoStat">${offlineInfoStatsText()}</div></div><div class="t secsep">Monster Wrapped</div>${setRow('Crea Wrapped automaticamente a fine anno','A dicembre prepara da solo il tuo riepilogo annuale e mostra il banner nella Home.',sw('wrappedAuto','Wrapped automatico a fine anno'))}${setRow('Mostra Wrapped solo a dicembre','Mostra il banner in Home e la scheda in Top solo nel mese di dicembre. Spegnilo per mostrarlo tutto l\'anno.',sw('wrappedOnlyDec','Mostra Wrapped solo a dicembre'))}<div class="bar"><button class="btn" data-a="wcreate" data-id="${new Date().getFullYear()}">✨ Crea Wrapped ${new Date().getFullYear()} adesso</button></div><div class="t secsep">Versioni modificate e remix</div>${setRow('Rileva versioni modificate (slowed, remix…)','Riconosce automaticamente brani slowed, sped up, nightcore, hoodtrap, remix o edit di DJ e li mostra anche nel profilo dell\'autore originale.',sw('detectRemixes','Rileva versioni modificate'))}<div id="remixWrap"${S.settings.detectRemixes===false?' hidden':''}>${setRow('Cerca l\'autore originale online','Se il cantante originale non è scritto nel titolo e non è in libreria, lo cerca online (LRCLIB / iTunes) come fa per i testi. Serve la connessione.',sw('remixOnline','Cerca autore originale online'))}<div class="bar"><button class="btn alt" data-a="scanremixes">${ic('refresh')} Analizza la libreria ora</button></div><div class="s" id="remixStat" style="white-space:normal">${(()=>{const linked=S.songs.filter(x=>origArtistsOf(x).length>0).length;return linked?`${linked} ${linked===1?'brano modificato collegato':'brani modificati collegati'} all'autore originale.`:'Nessun brano modificato collegato finora.'})()}</div></div><div class="t secsep">Libreria · barra in basso</div><div class="s">Cartelle: una per genere o raccolta importata. Playlist: raccolte scelte a mano. Entrambe: tutte e due.</div>${lib}<div class="t" style="margin-top:14px">Come si vedono cartelle e playlist</div>${seg('libview',s.libView||'cards',[['cards','Schede'],['list','Elenco']])}<div class="t" style="margin-top:14px">Ordine iniziale dei brani</div>${so}<div class="t" style="margin-top:14px">Ordine dei brani dentro le cartelle</div>${seg('fsort',S.settings.folderSort||'az',FSL)}<div class="bar"><button class="btn alt" data-a="retag">${ic('refresh')} Rileggi tag e copertine</button></div><p class="sub">${S.songs.length} brani · ${artists().length} artisti · ${folders().length} cartelle · ${S.playlists.length} playlist. Spazio usato: <span id="stor">…</span></p>`)}
   ${acc('eq','Equalizzatore','Bassi, voci, acuti',eqHtml())}
   ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
   ${acc('dati','Dati e privacy','Azzera ascolti, svuota libreria, privacy',`<div class="t">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
-  <div class="ffoot">Monster Music · versione 73 · 4 dicembre 2026</div>`;
+  <div class="ffoot">Monster Music · versione 74 · 5 dicembre 2026</div>`;
 }
 function profSheet(){
   const p=S.profile,f=(id,l,v,ph)=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||''}" autocomplete="off"></label>`;
@@ -2990,7 +3021,7 @@ function editSheet(id){
    <label>Artista<input id="e_artist" list="artl" value="${esc(s.artist)}" required><datalist id="artl">${artists().map(a=>`<option value="${esc(a)}">`).join('')}</datalist><span class="s" style="white-space:normal;font-size:14px">Più artisti? Separali con virgola, «&amp;» o «feat.» (es. Artista 1, Artista 2).</span></label>
    <label>Artista originale (per remix / slowed)<input id="e_orig" list="artl" value="${esc(s.origArtist||origArtistsOf(s).join(', '))}" placeholder="Opzionale: es. Skillet"><span class="s" style="white-space:normal;font-size:14px">Collega questo brano al profilo dell'autore originale. Svuotalo per scollegarlo.</span></label>
    <label>Album<input id="e_album" value="${esc(albumDisplay(s))}" data-prev="${esc(albumDisplay(s))}">${S.settings.albumOnline&&s.webAlbum&&!s.webAlbumOff?`<span class="s" style="white-space:normal;font-size:14px">Album reale trovato online (nel file era: «${esc(s.album||'vuoto')}»). Modificalo se preferisci un altro nome.</span>`:""}<div class="bar" style="margin:6px 0 0"><button type="button" class="btn alt" data-a="findalbum" data-id="${s.id}" style="font-size:15px;padding:6px 12px">${ic('search')} Cerca vero album online</button></div></label>
-   <div class="two"><label>Anno<input id="e_year" inputmode="numeric" value="${esc(s.year)}"></label><label>Genere<input id="e_genre" value="${esc(s.genre)}"></label></div>
+   <div class="two"><label>Anno<input id="e_year" inputmode="numeric" value="${esc(s.year)}"></label><label>Genere<input id="e_genre" value="${esc(genreDisplay(s))}" data-prev="${esc(genreDisplay(s))}" placeholder="Es. Rock, Hip-Hop, Pop…"></label></div><div class="bar" style="margin:-4px 0 2px"><button type="button" class="btn alt" data-a="findgenre" data-id="${s.id}" style="font-size:15px;padding:6px 12px">${ic('search')} Cerca vero genere online</button></div>
    <label>Cartella<select id="e_folder">${fo}</select></label>
    <div class="bar"><button class="btn">${ic('plus')} Salva</button><button type="button" class="btn alt" data-a="closeall">Annulla</button><button type="button" class="btn bad" data-a="delsong" data-id="${s.id}">${ic('trash')} Elimina</button></div>
   </form>`);
@@ -3270,7 +3301,7 @@ async function readTags(file){
     if(!t.title&&!t.artist&&file.size>128){const tl=await u8(file,file.size-128,file.size);if(tl[0]===84&&tl[1]===65&&tl[2]===71)t=id3v1(tl)}
   }catch(e){}
   if(t.year){const m=String(t.year).match(/\d{4}/);t.year=m?m[0]:''}
-  if(t.genre&&(/^\(?\d+\)?$/.test(t.genre)))t.genre='';
+  if(t.genre)t.genre=cleanRealGenre(t.genre);
   return t;
 }
 async function thumb(pic){
@@ -3599,7 +3630,7 @@ async function fetchRealAlbumOnline(s){
   };
 
   const cands=[];
-  const scoreCand=(trackName,artistName,albumName,durSec,relYear,src)=>{
+  const scoreCand=(trackName,artistName,albumName,durSec,relYear,src,genName)=>{
     const alb=cleanAlbumTitle(albumName);
     if(!alb||alb.length<2)return;
     const tr=String(trackName||'').trim(),ar=String(artistName||'').trim();
@@ -3638,7 +3669,7 @@ async function fetchRealAlbumOnline(s){
     if(ALB_DELUXE_RE.test(alb))sc-=4;
     if(relYear>=1940&&relYear<=2030)sc+=Math.max(0,Math.min(12,(2030-relYear)*0.25));
     if(src==='itunes')sc+=4;
-    cands.push({alb,sc,ry:relYear||0});
+    cands.push({alb,sc,ry:relYear||0,gn:cleanRealGenre(genName||'')});
   };
 
   /* 1. iTunes Search API (titolo + artista, poi solo titolo se necessario) */
@@ -3647,7 +3678,7 @@ async function fetchRealAlbumOnline(s){
   if(it1&&Array.isArray(it1.results)){
     for(const x of it1.results){
       const ry=x.releaseDate?parseInt(String(x.releaseDate).slice(0,4),10):0;
-      scoreCand(x.trackName,x.artistName,x.collectionName,(x.trackTimeMillis||0)/1000,ry,'itunes');
+      scoreCand(x.trackName,x.artistName,x.collectionName,(x.trackTimeMillis||0)/1000,ry,'itunes',x.primaryGenreName);
     }
   }
   const minNeed=normArts.length?52:60;
@@ -3657,7 +3688,7 @@ async function fetchRealAlbumOnline(s){
       if(it2&&Array.isArray(it2.results)){
         for(const x of it2.results){
           const ry=x.releaseDate?parseInt(String(x.releaseDate).slice(0,4),10):0;
-          scoreCand(x.trackName,x.artistName,x.collectionName,(x.trackTimeMillis||0)/1000,ry,'itunes');
+          scoreCand(x.trackName,x.artistName,x.collectionName,(x.trackTimeMillis||0)/1000,ry,'itunes',x.primaryGenreName);
         }
       }
     }
@@ -3673,7 +3704,7 @@ async function fetchRealAlbumOnline(s){
   }
   if(!cands.length)return '';
   cands.sort((a,b)=>b.sc-a.sc);
-  if(cands[0].sc>=minNeed){if(!s.year&&cands[0].ry)s.year=String(cands[0].ry);return cands[0].alb}
+  if(cands[0].sc>=minNeed){if(!s.year&&cands[0].ry)s.year=String(cands[0].ry);if(cands[0].gn&&!s.webGenreOff&&!s.genreEdited){s.webGenre=cands[0].gn;s.webGenreChk=true}return cands[0].alb}
   return '';
 }
 let albumBusy=false;
@@ -3721,6 +3752,237 @@ async function scanAlbums(force){
     toast(found?`Trovati ${found} nuovi album reali (${tot} totali)`:`Ricerca finita: ${tot} album reali salvati`);
   }finally{albumBusy=false}
 }
+
+/* ---------- Ricerca online del vero genere musicale (iTunes Search + MusicBrainz + Wikipedia) ---------- */
+const ART_GENRE_MEM=new Map();
+const MB_GENRE_ALLOW=new Set(Object.keys(GENRE_NORM_MAP));
+const BIO_GENRE_PATTERNS=[
+  [/\b(metalcore)\b/i,'Metalcore'],[/\b(nu\s*metal)\b/i,'Nu Metal'],[/\b(heavy\s*metal|thrash\s*metal|death\s*metal|black\s*metal|power\s*metal|symphonic\s*metal)\b/i,'Heavy Metal'],
+  [/\b(hard\s*rock)\b/i,'Hard Rock'],[/\b(alternative\s*rock|rock\s*alternativo)\b/i,'Alternative Rock'],[/\b(indie\s*rock)\b/i,'Indie Rock'],
+  [/\b(pop\s*punk)\b/i,'Pop Punk'],[/\b(punk\s*rock|punk)\b/i,'Punk Rock'],[/\b(grunge)\b/i,'Grunge'],[/\b(progressive\s*rock|rock\s*progressivo)\b/i,'Progressive Rock'],
+  [/\b(drift\s*phonk|phonk)\b/i,'Phonk'],[/\b(hardstyle)\b/i,'Hardstyle'],[/\b(synthwave|retrowave)\b/i,'Synthwave'],[/\b(dubstep)\b/i,'Dubstep'],
+  [/\b(drum\s*(?:and|&|n)\s*bass|dnb)\b/i,'Drum & Bass'],[/\b(lo-?fi)\b/i,'Lo-Fi'],[/\b(drill)\b/i,'Drill'],[/\b(trap|trapper)\b/i,'Trap'],
+  [/\b(hip[\s-]*hop|rapper|rap)\b/i,'Hip-Hop / Rap'],[/\b(r&b|rhythm\s*and\s*blues)\b/i,'R&B / Soul'],[/\b(soul)\b/i,'Soul'],[/\b(funk)\b/i,'Funk'],
+  [/\b(reggaeton)\b/i,'Reggaeton'],[/\b(reggae)\b/i,'Reggae'],[/\b(techno)\b/i,'Techno'],[/\b(house)\b/i,'House'],[/\b(trance)\b/i,'Trance'],
+  [/\b(electronic|elettronica|edm)\b/i,'Elettronica'],[/\b(dance)\b/i,'Dance'],[/\b(k-?pop)\b/i,'K-Pop'],[/\b(j-?pop)\b/i,'J-Pop'],
+  [/\b(synth-?pop)\b/i,'Synthpop'],[/\b(pop\s*rock)\b/i,'Pop Rock'],[/\b(colonn[ae]\s*sonor[ae]|soundtrack|film\s*score)\b/i,'Colonna sonora'],
+  [/\b(jazz)\b/i,'Jazz'],[/\b(blues)\b/i,'Blues'],[/\b(classical|musica\s*classica)\b/i,'Classica'],[/\b(country)\b/i,'Country'],[/\b(folk)\b/i,'Folk'],
+  [/\b(metal)\b/i,'Metal'],[/\b(rock)\b/i,'Rock'],[/\b(indie)\b/i,'Indie'],[/\b(pop)\b/i,'Pop']
+];
+function extractGenreFromText(txt){
+  const str=String(txt||'');
+  if(!str)return '';
+  for(const [re,lbl] of BIO_GENRE_PATTERNS){if(re.test(str))return lbl}
+  return '';
+}
+async function fetchArtistGenreItunes(artistName){
+  const cleanA=cleanArtistName(artistName);
+  if(!cleanA||cleanA.length<2||/^artista sconosciuto$/i.test(cleanA))return '';
+  const k=akey(cleanA);
+  if(ART_GENRE_MEM.has(k))return ART_GENRE_MEM.get(k);
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),7500);
+  try{
+    const r=await fetch('https://itunes.apple.com/search?'+new URLSearchParams({term:cleanA,entity:'musicArtist',limit:'6'}),{signal:ac.signal});
+    if(!r.ok){ART_GENRE_MEM.set(k,'');return ''}
+    const j=await r.json();
+    const nA=norm(cleanA);
+    let found='';
+    if(j&&Array.isArray(j.results)){
+      for(const x of j.results){
+        const gn=cleanRealGenre(x.primaryGenreName);
+        if(!gn)continue;
+        const nX=norm(x.artistName||'');
+        if(nX===nA||nX.includes(nA)||nA.includes(nX)){found=gn;break}
+      }
+    }
+    ART_GENRE_MEM.set(k,found);
+    return found;
+  }catch(e){return ''}finally{clearTimeout(tm)}
+}
+async function fetchRealGenreOnline(s){
+  if(!s)return '';
+  const ct=songCleanBaseTitle(s)||stripModTags(s.title)||String(s.title||'').trim();
+  const origA=origArtistsOf(s);
+  const ownA=songArtists(s).filter(a=>!/^artista sconosciuto$/i.test(a));
+  const arts=[...new Set([...origA,...ownA].map(cleanArtistName).filter(Boolean))];
+  const pa=arts[0]||'';
+  const normK=str=>String(str||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+  const nct=normK(ct),normArts=arts.map(normK).filter(Boolean);
+  const userWantsCover=/\b(cover|karaoke|instrumental|live|unplugged|acoustic|tribute|8-?bit|piano)\b/i.test(String(s.title||'')+' '+String(s.artist||''));
+  const safeJson=async u=>{
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);
+    try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)return null;return await r.json()}
+    catch(e){return null}finally{clearTimeout(tm)}
+  };
+
+  /* 1. iTunes Search API per brano (titolo + artista, poi solo titolo) */
+  if(ct&&ct.length>=2){
+    const cands=[];
+    const scoreItem=x=>{
+      const gn=cleanRealGenre(x.primaryGenreName);
+      if(!gn)return;
+      const tr=String(x.trackName||'').trim(),ar=String(x.artistName||'').trim(),alb=String(x.collectionName||'').trim();
+      if(!userWantsCover&&/\b(karaoke|tribute|lullaby|ringtone|8-?bit|made famous by|originally performed by|instrumental version)\b/i.test(tr+' '+ar+' '+alb))return;
+      const ntr=normK(stripModTags(tr));
+      if(!ntr)return;
+      let sc=0;
+      if(ntr===nct)sc+=65;
+      else if(nct.length>=4&&ntr.length>=4&&((' '+nct+' ').includes(' '+ntr+' ')||(' '+ntr+' ').includes(' '+nct+' ')))sc+=34;
+      else{
+        const tw=new Set(nct.split(' ').filter(w=>w.length>1));
+        const rw=ntr.split(' ').filter(w=>w.length>1);
+        const hit=rw.filter(w=>tw.has(w)).length;
+        if(hit>=2&&hit>=Math.ceil(Math.min(tw.size,rw.length)*0.6))sc+=18+hit*4;
+        else return;
+      }
+      if(normArts.length){
+        const nar=normK(cleanArtistName(ar));
+        let aSc=-40;
+        for(const na of normArts){
+          if(!na)continue;
+          if(nar===na||nar.includes(na)||na.includes(nar)){aSc=55;break}
+          const aw=new Set(na.split(' ').filter(w=>w.length>2));
+          const cw=nar.split(' ').filter(w=>w.length>2);
+          if(cw.some(w=>aw.has(w)))aSc=Math.max(aSc,24);
+        }
+        sc+=aSc;
+      }
+      const ry=x.releaseDate?parseInt(String(x.releaseDate).slice(0,4),10):0;
+      cands.push({gn,sc,ry,alb:cleanAlbumTitle(alb)});
+    };
+    const q1=(ct+(pa?' '+pa:'')).trim();
+    const it1=await safeJson('https://itunes.apple.com/search?'+new URLSearchParams({term:q1,entity:'song',media:'music',limit:'15'}));
+    if(it1&&Array.isArray(it1.results))it1.results.forEach(scoreItem);
+    const minNeed=normArts.length?48:58;
+    if((!cands.length||cands.every(c=>c.sc<minNeed))&&pa){
+      const it2=await safeJson('https://itunes.apple.com/search?'+new URLSearchParams({term:ct,entity:'song',media:'music',limit:'12'}));
+      if(it2&&Array.isArray(it2.results))it2.results.forEach(scoreItem);
+    }
+    if(cands.length){
+      cands.sort((a,b)=>b.sc-a.sc);
+      if(cands[0].sc>=minNeed){
+        if(!s.year&&cands[0].ry>=1940&&cands[0].ry<=2030)s.year=String(cands[0].ry);
+        if(S.settings.albumOnline&&!s.webAlbum&&!s.webAlbumOff&&cands[0].alb&&!ALB_BAD_RE.test(cands[0].alb))s.webAlbum=cands[0].alb;
+        return cands[0].gn;
+      }
+    }
+  }
+
+  /* 2. iTunes Artist lookup (molto affidabile per brani remix/slowed o non indicizzati come singolo) */
+  for(const ar of arts.slice(0,2)){
+    const ag=await fetchArtistGenreItunes(ar);
+    if(ag)return ag;
+  }
+
+  /* 3. MusicBrainz recording tags (solo generi musicali reali riconosciuti) */
+  if(ct&&ct.length>=2){
+    const mbQ=pa?`recording:"${ct}" AND artist:"${pa}"`:`recording:"${ct}"`;
+    const mb=await safeJson('https://musicbrainz.org/ws/2/recording/?'+new URLSearchParams({query:mbQ,fmt:'json',limit:'5'}));
+    if(mb&&Array.isArray(mb.recordings)){
+      const tagVotes=new Map();
+      for(const rec of mb.recordings){
+        if(!Array.isArray(rec.tags))continue;
+        for(const tg of rec.tags){
+          const low=String(tg.name||'').trim().toLowerCase();
+          if(MB_GENRE_ALLOW.has(low)){
+            const canon=GENRE_NORM_MAP[low];
+            tagVotes.set(canon,(tagVotes.get(canon)||0)+(Number(tg.count)||1));
+          }
+        }
+      }
+      if(tagVotes.size){
+        const best=[...tagVotes.entries()].sort((a,b)=>b[1]-a[1])[0];
+        if(best&&best[0])return best[0];
+      }
+    }
+  }
+
+  /* 4. Biografia Wikipedia salvata dell'artista (se presente) o sottogenere reale nel titolo (es. Phonk, Hardstyle, Drill, Synthwave) */
+  for(const ar of arts){
+    const bio=(S.artistBios||{})[akey(ar)];
+    if(bio&&bio.text){const bg=extractGenreFromText(bio.text);if(bg)return bg}
+  }
+  const modSub=/\b(drift\s*phonk|phonk|hardstyle|synthwave|lo-?fi|dubstep|drum\s*(?:and|&)\s*bass|drill|hyperpop|nightcore)\b/i.exec(String(s.title||''));
+  if(modSub){
+    const mLow=modSub[1].toLowerCase().replace(/\s+/g,' ');
+    if(mLow==='nightcore')return 'Elettronica';
+    const cg=cleanRealGenre(mLow);
+    if(cg)return cg;
+  }
+  return '';
+}
+let genreBusy=false,genreCancel=false;
+function genreAuto(s){
+  if(!s||S.settings.genreOnline===false||s.webGenreOff||s.genreEdited||s.webGenreChk||genreDisplay(s)||!navigator.onLine)return;
+  setTimeout(async()=>{
+    if(S.settings.genreOnline===false||s.webGenreOff||s.genreEdited||s.webGenreChk||genreDisplay(s)||!navigator.onLine)return;
+    s.webGenreChk=true;
+    const g=await fetchRealGenreOnline(s);
+    if(g){s.webGenre=g;save();softRefresh()}
+    else save();
+  },1400);
+}
+async function ensureGenresForSongs(songList,onProgress){
+  if(!navigator.onLine||S.settings.genreOnline===false)return 0;
+  const todo=songList.filter(s=>s&&!s.webGenreOff&&!s.genreEdited&&!genreDisplay(s)&&!s.webGenreChk);
+  if(!todo.length)return 0;
+  let found=0,done=0,idx=0;
+  const workers=Array.from({length:Math.min(4,todo.length)},async()=>{
+    while(idx<todo.length){
+      const s=todo[idx++];
+      try{
+        const g=await fetchRealGenreOnline(s);
+        s.webGenreChk=true;
+        if(g){s.webGenre=g;found++}
+      }catch(e){s.webGenreChk=true}
+      done++;
+      if(onProgress)onProgress(done,todo.length);
+      if(done%6===0)save();
+      await new Promise(z=>setTimeout(z,120));
+    }
+  });
+  await Promise.all(workers);
+  save();
+  return found;
+}
+async function scanGenres(force){
+  if(S.settings.genreOnline===false){toast('Attiva prima «Cerca i veri generi musicali online»');return}
+  if(!navigator.onLine){toast('Serve la connessione internet per cercare i generi');return}
+  if(genreBusy){toast('Ricerca generi già in corso…');return}
+  const todo=S.songs.filter(s=>!s.webGenreOff&&!s.genreEdited&&(force?true:(!genreDisplay(s)&&!s.webGenreChk)));
+  if(!todo.length){
+    const tot=S.songs.filter(x=>!!genreDisplay(x)).length;
+    toast(tot?`Tutti i brani sono già stati controllati (${tot} generi trovati)`:'Nessun brano da controllare');
+    return;
+  }
+  genreBusy=true;genreCancel=false;
+  let found=0,done=0,idx=0;
+  try{
+    render(true);
+    const workers=Array.from({length:Math.min(3,todo.length)},async()=>{
+      while(idx<todo.length&&!genreCancel&&S.settings.genreOnline!==false){
+        const s=todo[idx++];
+        try{
+          const g=await fetchRealGenreOnline(s);
+          s.webGenreChk=true;
+          if(g){s.webGenre=g;found++}
+        }catch(e){}
+        done++;
+        const st=$('#genreStat'),bar=$('#genreProg i'),wrap=$('#genreProg');
+        if(wrap)wrap.hidden=false;
+        if(bar)bar.style.width=Math.round((done/todo.length)*100)+'%';
+        if(st)st.textContent=`Cerco i generi… ${done} di ${todo.length} (${found} trovati)`;
+        if(done%5===0)save();
+        await new Promise(z=>setTimeout(z,160));
+      }
+    });
+    await Promise.all(workers);
+    save();
+    const tot=S.songs.filter(x=>!!genreDisplay(x)).length;
+    toast(genreCancel?`Ricerca fermata: ${tot} brani con genere reale`:`Fatto: trovati ${found} nuovi generi (${tot} brani totali)`);
+  }finally{genreBusy=false;genreCancel=false;render(true)}
+}
+
 /* ---------- Biografia artisti online (Wikipedia) & Curiosità sui brani ---------- */
 const BIO_MUSIC_RE=/\b(cantant|musicist|gruppo musicale|band|rapper|trapper|cantautor|disc jockey|dj|produttor|compositor|chitarrist|batterist|bassist|pianist|singer|musician|songwriter|vocalist|record producer|hip hop|rock|metal|pop|jazz|electronic|disco|album|brano|singolo)\b/i;
 const SONG_WIKI_RE=/\b(brano musicale|singolo|canzone|traccia|song|single|track|recorded by|registrat[oa] da|pubblicat[oa]|album|ep)\b/i;
@@ -4095,7 +4357,10 @@ async function cacheSongOfflineBundle(s){
   const sid=String(s.id);
   const existing=(await getSongInfo(sid))||{};
   let changed=false;
-  // 1. Data di pubblicazione / album reale se mancanti
+  // 1. Data di pubblicazione, genere reale e album reale se mancanti
+  if(!genreDisplay(s)&&!s.webGenreOff&&!s.genreEdited){
+    try{const g=await fetchRealGenreOnline(s);s.webGenreChk=true;if(g){s.webGenre=g;changed=true}}catch(e){}
+  }
   if(!s.year||!s.webAlbum){
     try{
       const alb=await fetchRealAlbumOnline(s);
@@ -4544,7 +4809,7 @@ async function importFiles(files,dir){
       const base=f.name.replace(/\.[^.]+$/,'').replace(/^\d+[\s.\-_]+/,''),parts=base.split(/\s+-\s+/);
       let m={};try{m=await fpMeta.readMetadata({uri:f._capUri})}catch(e){}
       const yr=m.year?(String(m.year).match(/\d{4}/)||[''])[0]:'';
-      const gn=m.genre&&!/^\(?\d+\)?$/.test(m.genre)?m.genre:'';
+      const gn=cleanRealGenre(m.genre);
       const id='u'+Date.now()+Math.random().toString(36).slice(2,6);
       const ns={rel:fr,src:src||'File aggiunti',id,capUri:f._capUri,title:(m.title||(parts[1]||parts[0])).trim(),artist:(m.artist||m.albumArtist||(parts[1]?parts[0]:'')||gArtist||'Artista sconosciuto').trim(),album:(m.album||gAlbum||'').trim(),year:yr,genre:gn,dur:m.dur>0?m.dur:180,folder,stored:true,tagged:true,covDone:true};
       if(m.coverBase64){
@@ -4727,7 +4992,7 @@ function massSheet(kind){
   const n=selSongs().length;if(!n)return;
   const title=kind==='genre'?'Genere':kind==='folder'?'Cartella':'Playlist';
   let body='';
-  if(kind==='genre'){const gs=[...new Set(S.songs.map(s=>s.genre).filter(Boolean))];body=`<form class="form" id="mgf"><label>Genere per tutti<input id="m_genre" list="genl" required><datalist id="genl">${gs.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></label>`}
+  if(kind==='genre'){const gs=[...new Set(S.songs.map(s=>genreDisplay(s)).filter(Boolean))];body=`<form class="form" id="mgf"><label>Genere per tutti<input id="m_genre" list="genl" required><datalist id="genl">${gs.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></label>`}
   if(kind==='folder'){body=`<form class="form" id="mff"><label>Cartella esistente<select id="m_folder">${folders().map(f=>`<option>${esc(f)}</option>`).join('')}</select></label><label>Oppure una nuova cartella<input id="m_newf" placeholder="Lascia vuoto per usare quella scelta" autocomplete="off"></label>`}
   if(kind==='playlist'){body=S.playlists.length?`<form class="form" id="mpf"><label>Aggiungi a<select id="m_pl">${S.playlists.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>`:'<p class="sub">Non hai ancora nessuna playlist: creane una dalla sezione Playlist.</p><div class="bar"><button type="button" class="btn alt" data-a="closeall">Chiudi</button></div>'}
   if(kind!=='playlist'||S.playlists.length)body+=`<div class="bar"><button class="btn">${ic('plus')} Applica a ${n} ${n===1?'brano':'brani'}</button><button type="button" class="btn alt" data-a="closeall">Annulla</button></div></form>`;
@@ -4820,6 +5085,10 @@ document.addEventListener('click',e=>{
    case'scanremixes':scanRemixes(true);break;
    case'scanalbums':scanAlbums(false);break;
    case'scanalbumsforce':scanAlbums(true);break;
+   case'scangenres':scanGenres(false);break;
+   case'scangenresforce':scanGenres(true);break;
+   case'scangenresstop':{genreCancel=true;toast('Fermo la ricerca generi…');break}
+   case'findgenre':{const s=byId(id);if(!s)break;toast('Cerco il vero genere online…');fetchRealGenreOnline(s).then(g=>{s.webGenreChk=true;if(!g){save();toast('Nessun genere ufficiale trovato per questo brano');return}s.webGenre=g;delete s.webGenreOff;delete s.genreEdited;save();const inp=$('#e_genre');if(inp){inp.value=g;inp.dataset.prev=g}render(true);toast('Genere trovato: «'+g+'»')});break}
    case'findalbum':{const s=byId(id);if(!s)break;toast('Cerco il vero album online…');fetchRealAlbumOnline(s).then(alb=>{if(!alb){toast('Nessun album ufficiale trovato per questo brano');return}s.webAlbum=alb;s.webAlbumChk=true;delete s.webAlbumOff;if(!S.settings.albumOnline)s.album=alb;save();const inp=$('#e_album');if(inp){inp.value=alb;inp.dataset.prev=alb}mediaMeta();if(sheetKind==='player')updatePlayer();render(true);toast('Album trovato: «'+alb+'»')});break}
    case'syncall':if(capFP()){importTarget=null;pickNativeDir();break}pickFiles(dirSupported,null);break;
    case'lyrics':{const b=$('#lyrbox'),c=cur();if(!b||!c)break;if(!b.hidden){b.classList.remove('in');b.classList.add('out');setTimeout(()=>{b.hidden=true;b.classList.remove('out')},240);break}b.hidden=false;b.classList.remove('out','in');void b.offsetWidth;b.classList.add('in');showLyr(c);break}
@@ -4853,6 +5122,7 @@ document.addEventListener('click',e=>{
      if(id==='albumOnline'){const aw=$('#albumOnlineWrap');if(aw)aw.hidden=!on;mediaMeta();if(sheetKind==='player')updatePlayer();render(true);if(on&&cur())albumAuto(cur())}
      if(id==='coverTap'&&sheetKind==='player')renderPlayer();
      if(id==='offlineInfo'){render(true);if(on&&cur())offlineInfoAuto(cur())}
+     if(id==='genreOnline'){const gw=$('#genreOnlineWrap');if(gw)gw.hidden=!on;render(true);if(on&&cur())genreAuto(cur())}
      break;
    }
    case'pview':S.settings.playerView=id;save();render(true);if(sheetKind==='player')renderPlayer();break;
@@ -4933,7 +5203,7 @@ document.addEventListener('input',e=>{if(e.target&&e.target.id==='spd'){setSpeed
 });
 document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;
-  if(f.id==='editf'){const s=byId(f.dataset.id),prevAuto=origArtistsOf(s).join(', '),eo=$('#e_orig')?$('#e_orig').value.trim():'';s.title=$('#e_title').value.trim()||s.title;s.artist=$('#e_artist').value.trim()||s.artist;{const ea=$('#e_album').value.trim(),pa=$('#e_album').dataset.prev||'';if(ea!==pa){s.album=ea;if(S.settings.albumOnline&&s.webAlbum&&ea!==s.webAlbum)s.webAlbumOff=true;else if(S.settings.albumOnline&&ea===s.webAlbum)delete s.webAlbumOff}}s.year=$('#e_year').value.trim();s.genre=$('#e_genre').value.trim();s.folder=$('#e_folder').value;if(eo){if(eo!==prevAuto||s.origArtist){s.origArtist=eo;s.origEdited=true;delete s.origOff}}else if(s.origArtist||prevAuto){s.origArtist='';s.origOff=true;s.origEdited=true}s.edited=true;save();closeSheet();render(true);renderMini();if(sheetKind==='player')updatePlayer();toast('Brano aggiornato');if(selMode)exitSel()}
+  if(f.id==='editf'){const s=byId(f.dataset.id),prevAuto=origArtistsOf(s).join(', '),eo=$('#e_orig')?$('#e_orig').value.trim():'';s.title=$('#e_title').value.trim()||s.title;s.artist=$('#e_artist').value.trim()||s.artist;{const ea=$('#e_album').value.trim(),pa=$('#e_album').dataset.prev||'';if(ea!==pa){s.album=ea;if(S.settings.albumOnline&&s.webAlbum&&ea!==s.webAlbum)s.webAlbumOff=true;else if(S.settings.albumOnline&&ea===s.webAlbum)delete s.webAlbumOff}}s.year=$('#e_year').value.trim();{const eg=$('#e_genre').value.trim(),pg=$('#e_genre').dataset.prev||'';if(eg!==pg){s.genre=eg;if(eg){s.genreEdited=true;if(s.webGenre&&eg!==cleanRealGenre(s.webGenre))s.webGenreOff=true;else delete s.webGenreOff}else{delete s.genreEdited;s.webGenre='';s.webGenreOff=true}}}s.folder=$('#e_folder').value;if(eo){if(eo!==prevAuto||s.origArtist){s.origArtist=eo;s.origEdited=true;delete s.origOff}}else if(s.origArtist||prevAuto){s.origArtist='';s.origOff=true;s.origEdited=true}s.edited=true;save();closeSheet();render(true);renderMini();if(sheetKind==='player')updatePlayer();toast('Brano aggiornato');if(selMode)exitSel()}
   if(f.id==='newpl'){const n=$('#npname').value.trim();if(!n)return;const p={id:'p'+Date.now(),name:n,songs:[]};S.playlists.push(p);ui.newpl='';ui.detail={t:'pl',id:p.id};armBack();save();render();toast('Playlist creata')}
   if(f.id==='renartf'){const old=f.dataset.old,nn=$('#r_name').value.trim();if(!nn)return;const ok=akey(old);S.songs.forEach(s=>{let ch=false;if(hasOwnArtist(s,old)){const list=songArtists(s).map(a=>akey(a)===ok?nn:a);const seen=new Set(),ded=[];for(const a of list){const k=akey(a);if(!seen.has(k)){seen.add(k);ded.push(a)}}s.artist=ded.join(', ');s.edited=true;ch=true}if(hasOrigArtist(s,old)){const olist=origArtistsOf(s).map(a=>akey(a)===ok?nn:a);const seen=new Set(),ded=[];for(const a of olist){const k=akey(a);if(!seen.has(k)){seen.add(k);ded.push(a)}}s.origArtist=ded.join(', ');s.origEdited=true;delete s.origOff;ch=true}});save();closeSheet();ui.detail={t:'art',id:nn};render(true);renderMini();toast('Artista rinominato')}
   if(f.id==='aikeyf'){const k=f.dataset.k;S.settings[k]=$('#k_val').value.trim();const m=$('#k_model');if(m&&m.value.trim())S.settings.geminiModel=m.value.trim();save();closeSheet();render(true);toast(S.settings[k]?'Chiave salvata':'Chiave rimossa')}
@@ -4992,12 +5262,12 @@ const GUIDEF=()=>`Monster Music è un'app per ascoltare musica offline. La barra
 const GUIDE_=()=>GUIDEF();
 function profText(){const p=S.profile,L=[];if(p.first||p.last)L.push('Nome: '+[p.first,p.last].filter(Boolean).join(' '));if(p.user)L.push('Username: '+p.user);if(p.sex)L.push('Sesso: '+p.sex);if(p.age)L.push('Età: '+p.age+' anni');if(p.city)L.push('Città: '+p.city);if(p.genres)L.push('Generi preferiti: '+p.genres);if(p.artists)L.push('Artisti preferiti: '+p.artists);if(p.when)L.push('Ascolta musica quando: '+p.when);if(p.notes)L.push('Altro: '+p.notes);return L.join('. ')}
 function libSummary(){
-  const st=stats(365*DAY),g={};st.songs.forEach(x=>{if(x.s.genre)g[x.s.genre]=(g[x.s.genre]||0)+x.k});
+  const st=stats(365*DAY),g={};st.songs.forEach(x=>{const gx=genreDisplay(x.s);if(gx)g[gx]=(g[gx]||0)+x.k});
   const s=cur();
   const topB=st.songs.slice(0,5).map(x=>x.s.title+' di '+artistDisplay(x.s)+' ('+x.k+' ascolti'+(x.s.year?', anno '+x.s.year:'')+')').join('; ');
   const topA=st.artists.slice(0,4).map(a=>a.name+' ('+a.k+')').join(', ');
   const topG=Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>k+' '+v).join(', ');
-  return `Libreria: ${S.songs.length} brani, ${artists().length} artisti. Ascolti nell'ultimo anno: ${st.n} (${Math.round(st.sec/60)} min).${topB?' Top brani: '+topB+'.':''}${topA?' Top artisti: '+topA+'.':''}${topG?' Generi: '+topG+'.':''}${s?' In riproduzione ora: '+s.title+' di '+artistDisplay(s)+(s.genre?' ('+s.genre+')':'')+'.':''}`;
+  return `Libreria: ${S.songs.length} brani, ${artists().length} artisti. Ascolti nell'ultimo anno: ${st.n} (${Math.round(st.sec/60)} min).${topB?' Top brani: '+topB+'.':''}${topA?' Top artisti: '+topA+'.':''}${topG?' Generi: '+topG+'.':''}${s?' In riproduzione ora: '+s.title+' di '+artistDisplay(s)+(genreDisplay(s)?' ('+genreDisplay(s)+')':'')+'.':''}`;
 }
 /* ---------- Motore Offline Smart: istantaneo, 100% basato su impostazioni, preferenze e dati reali ---------- */
 let smartSugIdx=0;
@@ -5070,8 +5340,8 @@ function scoreSongsForQuery(rawQ){
 
   const res=[];
   for(const s of S.songs){
-    const hay=norm([s.title,s.artist,artistDisplay(s),...origArtistsOf(s),s.genre,s.folder,albumDisplay(s)].join(' '));
-    const gen=norm((s.genre||'')+' '+(s.folder||''));
+    const hay=norm([s.title,s.artist,artistDisplay(s),...origArtistsOf(s),genreDisplay(s),s.folder,albumDisplay(s)].join(' '));
+    const gen=norm(genreDisplay(s)+' '+(s.folder||''));
     const yr=parseInt(s.year,10)||0,tp=plays(s.id),dur=Number(s.dur)||180;
     const mod=isModifiedTrack(s),isSlow=/slowed|reverb|lofi|lo-fi|acoustic|ballad|piano/.test(hay),isFast=/sped\s*up|speed\s*up|nightcore|phonk|hardstyle|drill|trap|rap|rock|metal|punk|electronic|edm|dance|house|hip/.test(hay);
     let sc=10,reasons=[];
@@ -5118,7 +5388,7 @@ function scoreSongsForQuery(rawQ){
     if(kwHits)reasons.push('in linea con la tua richiesta');
     if(!reasons.length){
       if(tp===0)reasons.push('scaricato ma ancora da scoprire');
-      else if(s.genre)reasons.push('genere '+s.genre);
+      else if(genreDisplay(s))reasons.push('genere '+genreDisplay(s));
       else if(s.year)reasons.push('del '+s.year);
       else reasons.push('dalla cartella '+s.folder);
     }
@@ -5150,7 +5420,7 @@ function smartRecommend(rawQ,cfg){
 }
 function buildCatalogForAi(rawQ){
   if(!S.songs.length)return 'Nessun brano scaricato.';
-  const fmt=s=>`${s.title} — ${artistDisplay(s)}${(s.genre||s.year)?' ['+[s.genre,s.year].filter(Boolean).join(', ')+']':''}${plays(s.id)?' ('+plays(s.id)+' asc.)':' (0 asc.)'}`;
+  const fmt=s=>`${s.title} — ${artistDisplay(s)}${(genreDisplay(s)||s.year)?' ['+[genreDisplay(s),s.year].filter(Boolean).join(', ')+']':''}${plays(s.id)?' ('+plays(s.id)+' asc.)':' (0 asc.)'}`;
   let chosen;
   if(S.songs.length<=200){
     chosen=S.songs;
@@ -5197,7 +5467,7 @@ function localAnswer(rawQ){
     }
     const tot=plays(s.id),wk=S.history.filter(e=>String(e.s)===String(s.id)&&e.t>Date.now()-7*DAY).length;
     const ars=songArtists(s),collab=ars.length>1?` È una collaborazione tra ${ars.join(' e ')}.`:'';
-    const meta=[albumDisplay(s)?`dall'album «${albumDisplay(s)}»`:'',s.year?`del ${s.year}`:'',s.genre?`genere ${s.genre}`:''].filter(Boolean).join(', ');
+    const meta=[albumDisplay(s)?`dall'album «${albumDisplay(s)}»`:'',s.year?`del ${s.year}`:'',genreDisplay(s)?`genere ${genreDisplay(s)}`:''].filter(Boolean).join(', ');
     const rankIdx=stY.songs.findIndex(x=>String(x.s.id)===String(s.id));
     const rankStr=rankIdx>=0&&rankIdx<10?` È al #${rankIdx+1} nella ${P2('tua','Sua')} classifica annuale.`:'';
     const playStr=tot===0
@@ -5225,7 +5495,7 @@ function localAnswer(rawQ){
   if(/gust|genere|generi|stile musical|che musica|analisi|profilo musical/.test(q)&&!/impostaz|cambia|modifica/.test(q)){
     if(!S.songs.length)return smartFormat(V('La libreria è ancora vuota: importa qualche brano e poi analizzo i tuoi gusti!','La libreria è ancora vuota: importi qualche brano così potrò analizzare i Suoi gusti.'),cfg,['🎧']);
     const gMap={};
-    (stUse.n?stUse.songs:S.songs.map(s=>({s,k:1}))).forEach(x=>{if(x.s.genre)gMap[x.s.genre]=(gMap[x.s.genre]||0)+x.k});
+    (stUse.n?stUse.songs:S.songs.map(s=>({s,k:1}))).forEach(x=>{const gx=genreDisplay(x.s);if(gx)gMap[gx]=(gMap[gx]||0)+x.k});
     const topG=Object.entries(gMap).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]);
     if(!stUse.n){
       const topLibA=artists().map(a=>({a,n:S.songs.filter(s=>hasArtist(s,a)).length})).sort((x,y)=>y.n-x.n).slice(0,2);
@@ -5616,12 +5886,14 @@ function computeWrapped(year){
       am.k++;am.sec+=dur;am.days.add(dayKey);
       am.tracks.set(String(s.id),(am.tracks.get(String(s.id))||0)+1);
     }
-    // Genre (fallback folder)
-    const g=(s.genre&&s.genre.trim())?s.genre.trim():(s.folder&&s.folder!=='Importati'?s.folder:'Musica varia');
-    const gk=g.toLowerCase();
-    let gm=genMap.get(gk);
-    if(!gm){gm={name:g,k:0,sec:0,sampleId:String(s.id)};genMap.set(gk,gm)}
-    gm.k++;gm.sec+=dur;
+    // Vero genere musicale (mai nomi di cartelle né tag finti)
+    const g=genreDisplay(s);
+    if(g){
+      const gk=g.toLowerCase();
+      let gm=genMap.get(gk);
+      if(!gm){gm={name:g,k:0,sec:0,sampleId:String(s.id)};genMap.set(gk,gm)}
+      gm.k++;gm.sec+=dur;
+    }
     // Release year for Età musicale
     const ry=parseInt(s.year,10);
     if(ry>=1940&&ry<=y){yrSum+=ry;yrW++}
@@ -5711,7 +5983,7 @@ function computeWrapped(year){
   const prevAge=prevSaved&&prevSaved.musicalAge?prevSaved.musicalAge:(yearsAvail.length?Math.max(16,Math.min(88,musicalAge-(y%2===0?1:-1))):0);
 
   return {
-    year:y,scopeLabel,createdAt:Date.now(),
+    v:2,year:y,scopeLabel,createdAt:Date.now(),
     totalPlays:evs.length,totalMin:Math.max(1,Math.round(totalSec/60)),
     uniqueSongs:topSongs.length,uniqueArtists:topArtists.length,uniqueGenres:topGenres.length,
     firstEvent:{songId:String(evs[0].s),t:evs[0].t},
@@ -5802,22 +6074,51 @@ function wrappedPlayBg(songId){
     WR.audio.play().catch(()=>{});
   }catch(e){}
 }
-function openWrapped(year,forceNew){
-  const y=year||new Date().getFullYear();
-  let d=(!forceNew&&S.wrapped&&S.wrapped[String(y)])||null;
-  if(!d){
-    d=computeWrapped(y);
-    if(!d){toast('Ascolta prima qualche brano per creare il tuo Wrapped!');return}
-    S.wrapped[String(y)]=d;save();
-  }
-  if(P.playing)toggle();
-  WR.open=true;WR.year=y;WR.data=d;WR.slides=wrappedBuildSlides(d);WR.idx=0;
-  WR.packOpen=false;WR.cardIdx=Math.max(0,d.topArtists.length-1);WR.cardFlipped=false;WR.quizAns='';WR.sumTab='year';
-  armBack();
-  const el=$('#wrapped');el.hidden=false;
-  wrappedPlayBg(wrappedSlideSongId());
-  renderWrappedSlide();
-  if(ui.tab==='home'||ui.tab==='top')render(true);
+let wrOpening=false;
+function wrappedHasBadGenres(d){
+  if(!d)return true;
+  if((d.v||0)<2)return true;
+  if(!Array.isArray(d.topGenres))return true;
+  return d.topGenres.some(g=>!cleanRealGenre(g&&g.name));
+}
+async function openWrapped(year,forceNew){
+  if(wrOpening)return;
+  wrOpening=true;
+  try{
+    const y=year||new Date().getFullYear();
+    let d=(!forceNew&&S.wrapped&&S.wrapped[String(y)])||null;
+    const needRefresh=forceNew||!d||wrappedHasBadGenres(d);
+    if(needRefresh){
+      let pre=computeWrapped(y);
+      if(!pre){toast('Ascolta prima qualche brano per creare il tuo Wrapped!');return}
+      if(navigator.onLine&&S.settings.genreOnline!==false){
+        // Trova i brani ascoltati (ordinati dai più ascoltati) a cui manca ancora un vero genere
+        let evs=S.history.filter(e=>new Date(e.t).getFullYear()===y&&byId(e.s));
+        if(!evs.length)evs=S.history.filter(e=>byId(e.s));
+        const freq=new Map();
+        for(const e of evs){const k=String(e.s);freq.set(k,(freq.get(k)||0)+1)}
+        const listened=[...freq.entries()].sort((a,b)=>b[1]-a[1]).map(([id])=>byId(id)).filter(Boolean).slice(0,60);
+        const missing=listened.filter(s=>!s.webGenreOff&&!s.genreEdited&&!genreDisplay(s)&&!s.webGenreChk);
+        if(missing.length){
+          toast(`Cerco i veri generi musicali… 0 di ${missing.length}`);
+          await ensureGenresForSongs(missing,(dn,tot)=>{
+            if(dn===tot||dn%3===1)toast(`Cerco i veri generi musicali… ${dn} di ${tot}`);
+          });
+        }
+      }
+      d=computeWrapped(y);
+      if(!d){toast('Ascolta prima qualche brano per creare il tuo Wrapped!');return}
+      S.wrapped[String(y)]=d;save();
+    }
+    if(P.playing)toggle();
+    WR.open=true;WR.year=y;WR.data=d;WR.slides=wrappedBuildSlides(d);WR.idx=0;
+    WR.packOpen=false;WR.cardIdx=Math.max(0,d.topArtists.length-1);WR.cardFlipped=false;WR.quizAns='';WR.sumTab='year';
+    armBack();
+    const el=$('#wrapped');el.hidden=false;
+    wrappedPlayBg(wrappedSlideSongId());
+    renderWrappedSlide();
+    if(ui.tab==='home'||ui.tab==='top')render(true);
+  }finally{wrOpening=false}
 }
 function closeWrapped(){
   if(!WR.open)return;
