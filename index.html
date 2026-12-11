@@ -988,6 +988,7 @@ html.lowpower[data-btn="glass"] .pinbtn{background-color:var(--card)!important;b
 .sumbox-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:13.5px;color:var(--ink2)}
 .sumbox-foot a{color:var(--violet);text-decoration:underline}
 #offInfoWrap,#autoSyncWrap,#marqueeWrap{display:flex;flex-direction:column;gap:10px;margin:0!important}
+.sync-ok{padding:10px 12px;border-radius:14px;border:1.5px solid color-mix(in srgb,var(--violet) 55%,transparent);background:color-mix(in srgb,var(--violet) 14%,var(--card));color:var(--ink)!important;font-weight:600;animation:lyrIn .25s ease}
 #autoSyncWrap[hidden],#marqueeWrap[hidden]{display:none!important}
 
 .rowmain>div:not(.t):not(.s),.pickrow>div{flex:1;min-width:0}
@@ -1956,7 +1957,7 @@ function brandHtml(seed){
 function applyIcon(){try{const a=$('#logoMo'),b=$('#aiMo');if(a)a.innerHTML=brandHtml('monster-music');if(b)b.innerHTML=brandHtml('nota')}catch(e){}}
 const AIN=()=>(S.settings&&S.settings.aiName||'').trim()||'Nota';
 function applyAIName(){const n=AIN(),d=$('#drawer');if(!d)return;d.setAttribute('aria-label',n+', assistente musicale');const h3=$('#dhead h3');if(h3)h3.textContent=n;const i=$('#chatin');if(i)i.placeholder='Scrivi a '+n+'…';const b=$('#aistar');if(b)b.setAttribute('aria-label','Apri '+n+', l\'assistente');try{if(chat[0]&&chat[0].greet)chat[0].t='Ciao! Sono '+n+' 🎧 Posso spiegarti come funziona Monster Music o chiacchierare dei tuoi gusti. Cosa vuoi sapere?'}catch(e){}}
-function save(){invalidateOrigCache();WEEK_MAP=null;try{const ac=S.aiComments||{};const ks=Object.keys(ac);if(ks.length>120){ks.sort((a,b)=>(ac[a].ts||0)-(ac[b].ts||0)).slice(0,ks.length-100).forEach(k=>delete ac[k])}const ab=S.artistBios||{};const bks=Object.keys(ab);if(bks.length>120){bks.sort((a,b)=>(ab[a].ts||0)-(ab[b].ts||0)).slice(0,bks.length-100).forEach(k=>delete ab[k])}localStorage.setItem(KEY,JSON.stringify({...S,songs:S.songs.filter(s=>s.stored||s.capUri||!s.url).map(({url,nofile,_lyrCand,...r})=>r),hidden:(S.hidden||[]).filter(s=>s.stored||s.capUri||!s.url).map(({url,nofile,_lyrCand,...r})=>r)}))}catch(e){}}
+function save(){invalidateOrigCache();WEEK_MAP=null;const dump=()=>JSON.stringify({...S,songs:S.songs.filter(s=>s.stored||s.capUri||!s.url).map(({url,nofile,_lyrCand,...r})=>r),hidden:(S.hidden||[]).filter(s=>s.stored||s.capUri||!s.url).map(({url,nofile,_lyrCand,...r})=>r)});try{const ac=S.aiComments||{};const ks=Object.keys(ac);if(ks.length>120){ks.sort((a,b)=>(ac[a].ts||0)-(ac[b].ts||0)).slice(0,ks.length-100).forEach(k=>delete ac[k])}const ab=S.artistBios||{};const bks=Object.keys(ab);if(bks.length>2500){bks.sort((a,b)=>(ab[a].ts||0)-(ab[b].ts||0)).slice(0,bks.length-2000).forEach(k=>delete ab[k])}localStorage.setItem(KEY,dump())}catch(e){try{S.aiComments={};localStorage.setItem(KEY,dump())}catch(e2){}}}
 const byId=id=>S.songs.find(s=>String(s.id)===String(id));
 const folders=()=>[...new Set([...S.songs.map(s=>s.folder),...S.folders])].filter(Boolean).sort();
 const akey=a=>String(a||'').trim().toLowerCase();
@@ -3011,11 +3012,11 @@ function vOpzioni(){
  <div class="bar"><input id="tname" class="field" placeholder="Nome del tema" maxlength="24" style="flex:1;min-width:0"><button class="btn" data-a="tsave">${ic('plus')} Salva</button></div>
  ${(s.themes||[]).map((t,i)=>setRow(esc(t.name),'','<span class="bar" style="margin:0;gap:8px;flex-wrap:nowrap"><button class="btn alt" data-a="tload" data-id="'+i+'">Applica</button><button class="btn bad" data-a="tdel" data-id="'+i+'">'+ic('trash')+'</button></span>')).join('')}`:''}`)}
  ${acc('ia','Intelligenza artificiale','Motore, nome, tastiera, come si apre',aiSettings())}
- ${acc('ascolto','Ascolto e navigazione','Lettore, testi, libreria, scorrimento',`${setRow('Scorrimento rapido','Una striscia sul lato nelle liste (nascosta nella Home): toccala e trascina per scorrere veloce.',sw('fastScroll','Scorrimento rapido'))+`<div id="fsideWrap"${S.settings.fastScroll===false?' hidden':''}><div class="t" style="margin-top:14px">Lato dello scorrimento rapido</div>${seg('fside',S.settings.fastSide||'right',[['right','Destra'],['left','Sinistra'],['both','Entrambi']])}</div>`+setRow('Vibrazione','Piccola vibrazione quando riproduci, selezioni o tieni premuto. Solo sui telefoni che la supportano.',sw('haptic','Vibrazione'))+setRow("Scorri le scritte lunghe","Se un titolo o un testo è troppo lungo, scorre lentamente come nei sottopancia dei telegiornali e rimane fermo dopo ogni scorrimento completo.",sw('marquee','Scorri le scritte lunghe'))+`<div id="marqueeWrap"${S.settings.marquee===false?' hidden':''}><div class="t">Pausa dopo ogni scorrimento completo: <span id="mqpv">${fmtMqPause(S.settings.marqueePause)}</span></div><input type="range" data-mqp="1" min="0" max="10" step="0.5" value="${S.settings.marqueePause==null?2:S.settings.marqueePause}" aria-label="Pausa dopo ogni scorrimento completo"><div class="ticks" style="display:flex;justify-content:space-between;font-size:14px;color:var(--ink2)"><span>0 s</span><span>2 s</span><span>5 s</span><span>10 s</span></div></div>`+`<div class="t" style="margin-top:16px">Aspetto del lettore</div><div class="s" style="white-space:normal">Scegli se vedere il disco che ruota (puoi girarlo con il dito per cambiare velocità) oppure la copertina della canzone.</div>${seg('pview',S.settings.playerView||'disc',[['disc','Disco'],['cover','Icona della canzone']])}<div id="coverTapWrap"${(S.settings.playerView||'disc')==='cover'?'':' hidden'}>${setRow('Copertina interattiva','Tocca una volta l\'immagine per mettere in pausa o riprendere; tocca due volte a sinistra per tornare indietro di 10s o a destra per andare avanti di 10s.',sw('coverTap','Copertina interattiva'))}</div>`}<div class="t secsep">Aggiornamento automatico</div>${setRow("Aggiorna automaticamente i nuovi brani","Quando aggiungi una canzone, scarica da solo in background testi, riassunti, curiosità, generi reali, album, date di uscita e biografie degli artisti. L'aggiornamento controlla solo i brani nuovi senza rifare quelli già scaricati. Se sei offline, parte appena torna la connessione.",sw('autoSyncMeta','Aggiornamento automatico dei nuovi brani'))}<div id="autoSyncWrap"${S.settings.autoSyncMeta===false?' hidden':''}><div class="bar">${autoSyncBusy?`<button class="btn bad" data-a="autosyncstop">Ferma aggiornamento</button>`:`<button class="btn alt" data-a="autosyncnow">${ic('refresh')} Aggiorna tutto (solo brani nuovi)</button>`}</div><div class="prog" id="autoSyncProg"${autoSyncBusy?'':' hidden'}><i></i></div><div class="s" id="autoSyncStat">${autoSyncStatusText()}</div></div><div class="t secsep">Testi delle canzoni</div>${setRow('Cerca i testi online','Se il file non ha il testo, lo cerco su LRCLIB (database libero) solo quando apri «Testo». Il testo nel file ha sempre la precedenza. Serve la connessione. I testi restano protetti da copyright: usali solo per uso personale.',sw('lyrOnline','Cerca testi online'))}${setRow('Traduci automaticamente i testi in italiano','Se il testo è in un\'altra lingua, mostra la traduzione verso per verso appena apri «Testo».',sw('lyrTranslate','Traduci testi in italiano'))}<div class="t secsep">Nome reale degli album</div>${setRow('Usa il vero nome dell\'album (online)','Sostituisce il nome dell\'album salvato nel file con quello ufficiale cercato su internet (iTunes / LRCLIB). Serve la connessione.',sw('albumOnline','Usa il vero nome dell\'album'))}<div id="albumOnlineWrap"${S.settings.albumOnline?'':' hidden'}><div class="bar"><button class="btn alt" data-a="scanalbums">${ic('refresh')} Cerca album (solo brani nuovi)</button><button class="btn alt" data-a="scanalbumsforce">Ricerca di nuovo tutti</button></div><div class="s" id="albumStat" style="white-space:normal">${(()=>{const n=S.songs.filter(x=>!x.webAlbumOff&&x.webAlbum).length;return n?`${n} ${n===1?'brano ha':'brani hanno'} il nome dell\'album reale trovato online.`:`Nessun album cercato ancora: viene cercato in automatico mentre ascolti oppure premi il tasto qui sopra.`})()}</div></div><div class="t secsep">Generi musicali reali</div>${setRow('Cerca i veri generi musicali online','Ignora i nomi delle cartelle e tag generici (come «Music» o «People & Blogs») e cerca su internet il vero genere musicale di ogni brano (iTunes / MusicBrainz).',sw('genreOnline','Cerca i veri generi musicali online'))}<div id="genreOnlineWrap"${S.settings.genreOnline===false?' hidden':''}><div class="bar">${genreBusy?`<button class="btn bad" data-a="scangenresstop">Ferma ricerca</button>`:`<button class="btn alt" data-a="scangenres">${ic('refresh')} Cerca generi (solo brani nuovi)</button><button class="btn alt" data-a="scangenresforce">Ricerca di nuovo tutti</button>`}</div><div class="prog" id="genreProg"${genreBusy?'':' hidden'}><i></i></div><div class="s" id="genreStat">${(()=>{const n=S.songs.filter(x=>!!genreDisplay(x)).length;return `${n} di ${S.songs.length} brani hanno un genere musicale reale.`})()}</div></div><div class="t secsep">Informazioni offline sui brani</div>${setRow('Scarica informazioni per uso offline','Scarica e salva sul telefono testi, riassunti dei testi, curiosità, date di uscita e biografie degli artisti così da poterli leggere anche senza connessione.',sw('offlineInfo','Scarica informazioni per uso offline'))}<div id="offInfoWrap"><div class="bar">${S.settings.offlineInfo?(offInfoBusy?`<button class="btn bad" data-a="dlinfostop">Ferma download</button>`:`<button class="btn alt" data-a="dlinfo">${ic('down')} Scarica info (solo brani nuovi)</button>`):''}<button class="btn alt" data-a="upgsummaries">${ic('spark')} Migliora riassunti generici</button><button class="btn bad" data-a="clrinfo">${ic('trash')} Cancella info salvate</button></div><div class="prog" id="offInfoProg"${offInfoBusy?'':' hidden'}><i></i></div><div class="s" id="offInfoStat">${offlineInfoStatsText()}</div></div><div class="t secsep">Monster Wrapped</div>${setRow('Crea Wrapped automaticamente a fine anno','A dicembre prepara da solo il tuo riepilogo annuale e mostra il banner nella Home.',sw('wrappedAuto','Wrapped automatico a fine anno'))}${setRow('Mostra Wrapped solo a dicembre','Mostra il banner in Home e la scheda in Top solo nel mese di dicembre. Spegnilo per mostrarlo tutto l\'anno.',sw('wrappedOnlyDec','Mostra Wrapped solo a dicembre'))}<div class="bar"><button class="btn" data-a="wcreate" data-id="${new Date().getFullYear()}">✨ Crea Wrapped ${new Date().getFullYear()} adesso</button></div><div class="t secsep">Versioni modificate e remix</div>${setRow('Rileva versioni modificate (slowed, remix…)','Riconosce automaticamente brani slowed, sped up, nightcore, hoodtrap, remix o edit di DJ e li mostra anche nel profilo dell\'autore originale.',sw('detectRemixes','Rileva versioni modificate'))}<div id="remixWrap"${S.settings.detectRemixes===false?' hidden':''}>${setRow('Cerca l\'autore originale online','Se il cantante originale non è scritto nel titolo e non è in libreria, lo cerca online (LRCLIB / iTunes) come fa per i testi. Serve la connessione.',sw('remixOnline','Cerca autore originale online'))}<div class="bar"><button class="btn alt" data-a="scanremixes">${ic('refresh')} Analizza solo brani nuovi</button></div><div class="s" id="remixStat" style="white-space:normal">${(()=>{const linked=S.songs.filter(x=>origArtistsOf(x).length>0).length;return linked?`${linked} ${linked===1?'brano modificato collegato':'brani modificati collegati'} all'autore originale.`:'Nessun brano modificato collegato finora.'})()}</div></div><div class="t secsep">Libreria · barra in basso</div><div class="s">Cartelle: una per genere o raccolta importata. Playlist: raccolte scelte a mano. Entrambe: tutte e due.</div>${lib}<div class="t" style="margin-top:14px">Come si vedono cartelle e playlist</div>${seg('libview',s.libView||'cards',[['cards','Schede'],['list','Elenco']])}<div class="t" style="margin-top:14px">Ordine iniziale dei brani</div>${so}<div class="t" style="margin-top:14px">Ordine dei brani dentro le cartelle</div>${seg('fsort',S.settings.folderSort||'az',FSL)}<div class="bar"><button class="btn alt" data-a="retag">${ic('refresh')} Rileggi tag e copertine</button></div><p class="sub">${S.songs.length} brani · ${artists().length} artisti · ${folders().length} cartelle · ${S.playlists.length} playlist. Spazio usato: <span id="stor">…</span></p>`)}
+ ${acc('ascolto','Ascolto e navigazione','Lettore, testi, libreria, scorrimento',`${setRow('Scorrimento rapido','Una striscia sul lato nelle liste (nascosta nella Home): toccala e trascina per scorrere veloce.',sw('fastScroll','Scorrimento rapido'))+`<div id="fsideWrap"${S.settings.fastScroll===false?' hidden':''}><div class="t" style="margin-top:14px">Lato dello scorrimento rapido</div>${seg('fside',S.settings.fastSide||'right',[['right','Destra'],['left','Sinistra'],['both','Entrambi']])}</div>`+setRow('Vibrazione','Piccola vibrazione quando riproduci, selezioni o tieni premuto. Solo sui telefoni che la supportano.',sw('haptic','Vibrazione'))+setRow("Scorri le scritte lunghe","Se un titolo o un testo è troppo lungo, scorre lentamente come nei sottopancia dei telegiornali e rimane fermo dopo ogni scorrimento completo.",sw('marquee','Scorri le scritte lunghe'))+`<div id="marqueeWrap"${S.settings.marquee===false?' hidden':''}><div class="t">Pausa dopo ogni scorrimento completo: <span id="mqpv">${fmtMqPause(S.settings.marqueePause)}</span></div><input type="range" data-mqp="1" min="0" max="10" step="0.5" value="${S.settings.marqueePause==null?2:S.settings.marqueePause}" aria-label="Pausa dopo ogni scorrimento completo"><div class="ticks" style="display:flex;justify-content:space-between;font-size:14px;color:var(--ink2)"><span>0 s</span><span>2 s</span><span>5 s</span><span>10 s</span></div></div>`+`<div class="t" style="margin-top:16px">Aspetto del lettore</div><div class="s" style="white-space:normal">Scegli se vedere il disco che ruota (puoi girarlo con il dito per cambiare velocità) oppure la copertina della canzone.</div>${seg('pview',S.settings.playerView||'disc',[['disc','Disco'],['cover','Icona della canzone']])}<div id="coverTapWrap"${(S.settings.playerView||'disc')==='cover'?'':' hidden'}>${setRow('Copertina interattiva','Tocca una volta l\'immagine per mettere in pausa o riprendere; tocca due volte a sinistra per tornare indietro di 10s o a destra per andare avanti di 10s.',sw('coverTap','Copertina interattiva'))}</div>`}<div class="t secsep">Aggiornamento automatico</div>${setRow("Aggiorna automaticamente i nuovi brani","Quando aggiungi una canzone, scarica da solo in background testi, riassunti, curiosità, generi reali, album, date di uscita e biografie degli artisti. L'aggiornamento controlla solo i brani nuovi senza rifare quelli già scaricati. Se sei offline, parte appena torna la connessione.",sw('autoSyncMeta','Aggiornamento automatico dei nuovi brani'))}<div id="autoSyncWrap"${S.settings.autoSyncMeta===false?' hidden':''}><div class="bar">${autoSyncBusy?`<button class="btn bad" data-a="autosyncstop">Ferma aggiornamento</button>`:`<button class="btn alt" data-a="autosyncnow">${ic('refresh')} Aggiorna tutto (solo brani nuovi)</button>`}</div><div class="prog" id="autoSyncProg"${autoSyncBusy?'':' hidden'}><i></i></div><div class="s${autoSyncNotice?' sync-ok':''}" id="autoSyncStat">${autoSyncStatusText()}</div></div><div class="t secsep">Testi delle canzoni</div>${setRow('Cerca i testi online','Se il file non ha il testo, lo cerco su LRCLIB (database libero) solo quando apri «Testo». Il testo nel file ha sempre la precedenza. Serve la connessione. I testi restano protetti da copyright: usali solo per uso personale.',sw('lyrOnline','Cerca testi online'))}${setRow('Traduci automaticamente i testi in italiano','Se il testo è in un\'altra lingua, mostra la traduzione verso per verso appena apri «Testo».',sw('lyrTranslate','Traduci testi in italiano'))}<div class="t secsep">Nome reale degli album</div>${setRow('Usa il vero nome dell\'album (online)','Sostituisce il nome dell\'album salvato nel file con quello ufficiale cercato su internet (iTunes / LRCLIB). Serve la connessione.',sw('albumOnline','Usa il vero nome dell\'album'))}<div id="albumOnlineWrap"${S.settings.albumOnline?'':' hidden'}><div class="bar"><button class="btn alt" data-a="scanalbums">${ic('refresh')} Cerca album (solo brani nuovi)</button><button class="btn alt" data-a="scanalbumsforce">Ricerca di nuovo tutti</button></div><div class="s" id="albumStat" style="white-space:normal">${(()=>{const n=S.songs.filter(x=>!x.webAlbumOff&&x.webAlbum).length;return n?`${n} ${n===1?'brano ha':'brani hanno'} il nome dell\'album reale trovato online.`:`Nessun album cercato ancora: viene cercato in automatico mentre ascolti oppure premi il tasto qui sopra.`})()}</div></div><div class="t secsep">Generi musicali reali</div>${setRow('Cerca i veri generi musicali online','Ignora i nomi delle cartelle e tag generici (come «Music» o «People & Blogs») e cerca su internet il vero genere musicale di ogni brano (iTunes / MusicBrainz).',sw('genreOnline','Cerca i veri generi musicali online'))}<div id="genreOnlineWrap"${S.settings.genreOnline===false?' hidden':''}><div class="bar">${genreBusy?`<button class="btn bad" data-a="scangenresstop">Ferma ricerca</button>`:`<button class="btn alt" data-a="scangenres">${ic('refresh')} Cerca generi (solo brani nuovi)</button><button class="btn alt" data-a="scangenresforce">Ricerca di nuovo tutti</button>`}</div><div class="prog" id="genreProg"${genreBusy?'':' hidden'}><i></i></div><div class="s" id="genreStat">${(()=>{const n=S.songs.filter(x=>!!genreDisplay(x)).length;return `${n} di ${S.songs.length} brani hanno un genere musicale reale.`})()}</div></div><div class="t secsep">Informazioni offline sui brani</div>${setRow('Scarica informazioni per uso offline','Scarica e salva sul telefono testi, riassunti dei testi, curiosità, date di uscita e biografie degli artisti così da poterli leggere anche senza connessione.',sw('offlineInfo','Scarica informazioni per uso offline'))}<div id="offInfoWrap"><div class="bar">${S.settings.offlineInfo?(offInfoBusy?`<button class="btn bad" data-a="dlinfostop">Ferma download</button>`:`<button class="btn alt" data-a="dlinfo">${ic('down')} Scarica info (solo brani nuovi)</button>`):''}<button class="btn alt" data-a="upgsummaries">${ic('spark')} Migliora riassunti generici</button><button class="btn bad" data-a="clrinfo">${ic('trash')} Cancella info salvate</button></div><div class="prog" id="offInfoProg"${offInfoBusy?'':' hidden'}><i></i></div><div class="s" id="offInfoStat">${offlineInfoStatsText()}</div></div><div class="t secsep">Monster Wrapped</div>${setRow('Crea Wrapped automaticamente a fine anno','A dicembre prepara da solo il tuo riepilogo annuale e mostra il banner nella Home.',sw('wrappedAuto','Wrapped automatico a fine anno'))}${setRow('Mostra Wrapped solo a dicembre','Mostra il banner in Home e la scheda in Top solo nel mese di dicembre. Spegnilo per mostrarlo tutto l\'anno.',sw('wrappedOnlyDec','Mostra Wrapped solo a dicembre'))}<div class="bar"><button class="btn" data-a="wcreate" data-id="${new Date().getFullYear()}">✨ Crea Wrapped ${new Date().getFullYear()} adesso</button></div><div class="t secsep">Versioni modificate e remix</div>${setRow('Rileva versioni modificate (slowed, remix…)','Riconosce automaticamente brani slowed, sped up, nightcore, hoodtrap, remix o edit di DJ e li mostra anche nel profilo dell\'autore originale.',sw('detectRemixes','Rileva versioni modificate'))}<div id="remixWrap"${S.settings.detectRemixes===false?' hidden':''}>${setRow('Cerca l\'autore originale online','Se il cantante originale non è scritto nel titolo e non è in libreria, lo cerca online (LRCLIB / iTunes) come fa per i testi. Serve la connessione.',sw('remixOnline','Cerca autore originale online'))}<div class="bar"><button class="btn alt" data-a="scanremixes">${ic('refresh')} Analizza solo brani nuovi</button></div><div class="s" id="remixStat" style="white-space:normal">${(()=>{const linked=S.songs.filter(x=>origArtistsOf(x).length>0).length;return linked?`${linked} ${linked===1?'brano modificato collegato':'brani modificati collegati'} all'autore originale.`:'Nessun brano modificato collegato finora.'})()}</div></div><div class="t secsep">Libreria · barra in basso</div><div class="s">Cartelle: una per genere o raccolta importata. Playlist: raccolte scelte a mano. Entrambe: tutte e due.</div>${lib}<div class="t" style="margin-top:14px">Come si vedono cartelle e playlist</div>${seg('libview',s.libView||'cards',[['cards','Schede'],['list','Elenco']])}<div class="t" style="margin-top:14px">Ordine iniziale dei brani</div>${so}<div class="t" style="margin-top:14px">Ordine dei brani dentro le cartelle</div>${seg('fsort',S.settings.folderSort||'az',FSL)}<div class="bar"><button class="btn alt" data-a="retag">${ic('refresh')} Rileggi tag e copertine</button></div><p class="sub">${S.songs.length} brani · ${artists().length} artisti · ${folders().length} cartelle · ${S.playlists.length} playlist. Spazio usato: <span id="stor">…</span></p>`)}
  ${acc('eq','Equalizzatore','Bassi, voci, acuti',eqHtml())}
  ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
  ${acc('dati','Dati e privacy','Azzera ascolti, svuota libreria, privacy',`<div class="t">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
- <div class="ffoot">Monster Music · versione 80 · 11 dicembre 2026</div>`;
+ <div class="ffoot">Monster Music · versione 80.1 · 11 dicembre 2026</div>`;
 }
 function profSheet(){
  const p=S.profile,f=(id,l,v,ph)=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||''}" autocomplete="off"></label>`;
@@ -4674,7 +4675,7 @@ async function saveSongInfo(id,patch){
 }
 async function clearAllOfflineInfo(){
  INFO_MEM.clear();SUM_CACHE.clear();FUN_CACHE.clear();
- for(const s of [...S.songs,...S.hidden]){delete s.infoSaved;delBlob('info_'+s.id)}
+ for(const s of [...S.songs,...S.hidden]){delete s.infoSaved;delete s.autoDone;delBlob('info_'+s.id)}
  S.artistBios={};
  save();
 }
@@ -4947,9 +4948,9 @@ async function cacheSongOfflineBundle(s,isBatch){
  if(fun){existing.fun=fun;FUN_CACHE.set(sid,fun);changed=true}
  }
 
- const mainArt=origArtistsOf(s)[0]||songArtists(s).find(a=>!/^artista sconosciuto$/i.test(a));
- if(mainArt&&!(S.artistBios||{})[akey(mainArt)]){
- await loadArtistBio(mainArt,false);
+ const songArts=[...new Set([...origArtistsOf(s),...songArtists(s)])].filter(a=>a&&!/^artista sconosciuto$/i.test(a));
+ for(const a of songArts){
+  if(!(S.artistBios||{})[akey(a)]){try{await loadArtistBio(a,false)}catch(e){}}
  }
  await saveSongInfo(sid,existing);
  s.infoSaved=true;
@@ -4977,36 +4978,33 @@ async function downloadAllOfflineInfo(){
  if(!navigator.onLine){toast('Serve la connessione internet per scaricare le informazioni');return}
  if(offInfoBusy){toast('Download informazioni già in corso…');return}
  const todo=S.songs.filter(s=>!s.infoSaved);
- const missingArts=artists().filter(a=>!/^artista sconosciuto$/i.test(a)&&!(S.artistBios||{})[akey(a)]);
- if(!todo.length&&!missingArts.length){toast('Tutte le informazioni sono già scaricate per uso offline!');return}
+ if(!todo.length){
+  const msg=S.songs.length?`Nessun brano nuovo da scaricare: tutti i ${S.songs.length} brani hanno già le informazioni offline.`:'Nessun brano in libreria.';
+  const st=$('#offInfoStat');if(st){st.textContent=msg;st.classList.add('sync-ok')}
+  toast('Nessun brano nuovo da scaricare!');
+  return;
+ }
  offInfoBusy=true;offInfoCancel=false;
  const updUi=(done,tot,label)=>{
  const st=$('#offInfoStat'),bar=$('#offInfoProg i'),wrap=$('#offInfoProg');
  if(wrap)wrap.hidden=false;
  if(bar)bar.style.width=Math.round((done/Math.max(1,tot))*100)+'%';
- if(st)st.textContent=label;
+ if(st){st.classList.remove('sync-ok');st.textContent=label}
  };
- const totalSteps=todo.length+missingArts.length;
+ const totalSteps=todo.length;
  let stepN=0;
  try{
  render(true);
  for(const s of todo){
  if(offInfoCancel||!S.settings.offlineInfo)break;
  stepN++;
- updUi(stepN,totalSteps,`Scarico info brano ${stepN} di ${totalSteps}: «${s.title}»…`);
+ updUi(stepN,totalSteps,`Scarico info brano nuovo ${stepN} di ${totalSteps}: «${s.title}»…`);
  try{await cacheSongOfflineBundle(s,true)}catch(e){}
  if(stepN%3===0)save();
  await new Promise(z=>setTimeout(z,220));
  }
- for(const a of missingArts){
- if(offInfoCancel||!S.settings.offlineInfo)break;
- stepN++;
- updUi(stepN,totalSteps,`Scarico biografia ${stepN} di ${totalSteps}: ${a}…`);
- try{await loadArtistBio(a,false)}catch(e){}
- await new Promise(z=>setTimeout(z,200));
- }
  save();
- toast(offInfoCancel?'Download fermato: le info già scaricate sono salvate':'Informazioni scaricate e pronte per uso offline!');
+ toast(offInfoCancel?'Download fermato: le info già scaricate sono salvate':'Informazioni dei nuovi brani scaricate!');
  }finally{
  offInfoBusy=false;offInfoCancel=false;
  render(true);
@@ -5034,23 +5032,22 @@ function songNeedsAutoTasks(s,reason){
 function missingOfflineBios(){
  return artists().filter(a=>!/^artista sconosciuto$/i.test(a)&&!(S.artistBios||{})[akey(a)]);
 }
+let autoSyncNotice='';
 function countAutoSyncPending(){
  let songsN=0;
  for(const s of S.songs){if(!isSongSynced(s))songsN++}
- const biosN=missingOfflineBios().length;
- return {songsN,biosN,total:songsN+biosN};
+ return {songsN,total:songsN};
 }
 function autoSyncStatusText(){
  if(autoSyncBusy&&autoSyncLabel)return autoSyncLabel;
+ if(autoSyncNotice)return autoSyncNotice;
  if(S.settings.autoSyncMeta===false)return "Spento: puoi comunque aggiornare manualmente i brani nuovi con i pulsanti qui sotto.";
+ if(!S.songs.length)return "Nessun brano in libreria.";
  const p=countAutoSyncPending();
  const doneSongs=Math.max(0,S.songs.length-p.songsN);
- if(!p.songsN&&!p.biosN)return `Tutti i ${S.songs.length} brani sono già aggiornati.`;
+ if(!p.songsN)return `Nessun brano nuovo da aggiornare: tutti i ${S.songs.length} brani sono già aggiornati.`;
  if(!navigator.onLine)return `${p.songsN} ${p.songsN===1?'brano nuovo':'brani nuovi'} in attesa: si aggiorneranno da soli appena torna internet.`;
- const parts=[];
- if(p.songsN)parts.push(`${p.songsN} ${p.songsN===1?'brano nuovo':'brani nuovi'}`);
- if(p.biosN)parts.push(`${p.biosN} ${p.biosN===1?'biografia nuova':'biografie nuove'}`);
- return `${doneSongs} già aggiornati · da scaricare: ${parts.join(' e ')}.`;
+ return `${doneSongs} già aggiornati · ${p.songsN} ${p.songsN===1?'brano nuovo':'brani nuovi'} da aggiornare.`;
 }
 async function upgradeGenericSummaries(){
  if(!navigator.onLine){toast('Serve la connessione internet');return}
@@ -5187,20 +5184,25 @@ async function runAutoSync(reason){
   else rest.push(s);
  }
  const songQueue=[...prio,...rest];
- const bioQueue=(isManual||reason==='offlineInfo')?missingOfflineBios():[];
- const total=songQueue.length+bioQueue.length;
+ const total=songQueue.length;
  autoSyncPriority.clear();
  if(!total){
-  if(isManual)toast('Nessun brano nuovo da aggiornare: tutte le canzoni sono già aggiornate!');
+  if(isManual){
+   autoSyncNotice=S.songs.length?`✓ Nessun brano nuovo da aggiornare: tutti i ${S.songs.length} brani sono già aggiornati.`:'Nessun brano presente in libreria.';
+   toast('Nessun brano nuovo da aggiornare!');
+   const st=$('#autoSyncStat');
+   if(st){st.textContent=autoSyncNotice;st.classList.remove('sync-ok');void st.offsetWidth;st.classList.add('sync-ok')}
+  }
   updateAutoSyncUi(0,0,'');
   return;
  }
+ autoSyncNotice='';
  autoSyncBusy=true;autoSyncCancel=false;autoSyncRerun=false;autoSyncRerunReason='';
  const noisy=(reason==='import'||reason==='setting'||isManual||reason==='album'||reason==='genre'||reason==='offlineInfo'||reason==='lyrics'||reason==='remix'||reason==='online');
- if(noisy)toast(`Aggiorno solo ${total} ${total===1?'brano nuovo':'elementi nuovi'}…`);
+ if(noisy)toast(`Aggiorno solo ${total} ${total===1?'brano nuovo':'brani nuovi'}…`);
  updateAutoSyncUi(0,total,`Aggiorno solo i nuovi… 0 di ${total}`);
  if(ui.tab==='opzioni')render(true);
- let done=0,updatedN=0,sIdx=0,bIdx=0;
+ let done=0,updatedN=0,sIdx=0;
  try{
   const runSongWorkers=async()=>{
    if(!songQueue.length)return;
@@ -5220,18 +5222,12 @@ async function runAutoSync(reason){
    }));
   };
   await runSongWorkers();
-  while(bIdx<bioQueue.length&&!autoSyncCancel&&navigator.onLine&&(S.settings.autoSyncMeta!==false||isManual)){
-   const a=bioQueue[bIdx++];
-   try{await loadArtistBio(a,false);updatedN++}catch(e){}
-   done++;
-   updateAutoSyncUi(done,total,`Scarico biografia nuova ${done} di ${total}: ${a}`);
-   await new Promise(z=>setTimeout(z,160));
-  }
   save();
   if(autoSyncCancel){
    if(noisy)toast('Aggiornamento fermato: ciò che è già scaricato resta salvato');
   }else if(updatedN>0||noisy){
-   toast(updatedN?`Aggiornati ${updatedN} ${updatedN===1?'brano nuovo':'elementi nuovi'}!`:'Tutte le canzoni sono già aggiornate');
+   autoSyncNotice=updatedN?`✓ Aggiornati ${updatedN} ${updatedN===1?'brano nuovo':'brani nuovi'}!`:`✓ Nessun brano nuovo da aggiornare: tutti i ${S.songs.length} brani sono già aggiornati.`;
+   toast(updatedN?`Aggiornati ${updatedN} ${updatedN===1?'brano nuovo':'brani nuovi'}!`:'Nessun brano nuovo da aggiornare!');
   }
  }finally{
   const nextReason=autoSyncRerunReason||'import';
@@ -5614,7 +5610,7 @@ async function importFiles(files,dir){
  if(added%10===0){save();render(true)}
  }
  importTarget=null;if(addedIds.length&&S.settings.detectRemixes!==false){invalidateOrigCache();ensureOrigIndex()}save();render(true);renderMini();
- if(addedIds.length&&S.settings.autoSyncMeta!==false)scheduleAutoSync('import',addedIds);
+ if(addedIds.length){autoSyncNotice='';if(S.settings.autoSyncMeta!==false)scheduleAutoSync('import',addedIds)}
  if(lost){toast(added+' brani aggiunti, ma '+lost+' resteranno solo finché la pagina è aperta');return}
  const msg=[];
  if(added)msg.push(added+(added===1?' aggiunto':' aggiunti'));
