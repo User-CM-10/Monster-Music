@@ -1046,10 +1046,8 @@ html[data-style="mono"] #drawer{background-image:none}
 .pyt-box iframe{width:100%;height:100%;border:0;display:block}
 .pyt-shield{position:absolute;inset:0;z-index:2;background:transparent;border:0;padding:0;pointer-events:none;cursor:pointer}
 .pyt-shield.on{pointer-events:auto}
-.pyt-fs{position:absolute;right:8px;bottom:8px;z-index:3;width:36px;height:36px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;border:1px solid rgba(255,255,255,.26);display:grid;place-items:center;font-size:18px;line-height:1}
+.pyt-fs{position:absolute;right:8px;top:8px;z-index:3;width:36px;height:36px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;border:1px solid rgba(255,255,255,.26);display:grid;place-items:center;font-size:18px;line-height:1}
 .pyt-fs:active{transform:scale(.9)}
-.pyt-flash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:58px;height:58px;border-radius:50%;background:rgba(0,0,0,.68);color:#fff;border:1.5px solid rgba(255,255,255,.32);display:grid;place-items:center;pointer-events:none;animation:pcFb .55s ease forwards}
-.pyt-flash .ic{width:28px;height:28px}
 .pyt-msg{padding:14px;text-align:center;color:var(--ink2);font-size:16px;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:100%}
 .pyt-msg img{width:140px;height:79px;object-fit:cover;border-radius:10px;border:2px solid var(--bd)}
 .pyt-bar{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
@@ -3117,7 +3115,7 @@ function vOpzioni(){
  ${acc('eq','Equalizzatore','Bassi, voci, acuti',eqHtml())}
  ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
  ${acc('dati','Dati e privacy','Azzera ascolti, svuota libreria, privacy',`<div class="t">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
- <div class="ffoot">Monster Music · versione 83 · 13 dicembre 2026</div>`;
+ <div class="ffoot">Monster Music · versione 84 · 13 dicembre 2026</div>`;
 }
 function profSheet(){
  const p=S.profile,f=(id,l,v,ph)=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||''}" autocomplete="off"></label>`;
@@ -3534,15 +3532,6 @@ function ytSendHandshake(){
 function ytSetShield(on){
  const sh=$('#pytShield');
  if(sh)sh.classList.toggle('on',!!on);
-}
-function ytFlash(playing){
- const box=$('#pytBox');if(!box)return;
- box.querySelectorAll('.pyt-flash').forEach(el=>el.remove());
- const d=document.createElement('div');
- d.className='pyt-flash';
- d.innerHTML=ic(playing?'play':'pause',playing);
- box.appendChild(d);
- setTimeout(()=>d.remove(),560);
 }
 function ytMirrorLocalState(playing){
  if(!YT.on||!YT.mute)return;
@@ -6524,7 +6513,7 @@ document.addEventListener('click',e=>{
  case'lyrno':{const s=byId(id);if(s){delete s._lyrCand;s.lyrWeb=true;save();showLyr(s);toast('Testo scartato')}break}
  case'lyrretry':{const s=byId(id);if(s){delete s._lyrCand;s.lyrWeb=false;showLyr(s,true)}break}
  case'ytoggle':ytToggleMode();break;
- case'ytap':{if(YT.on){toggle();ytFlash(P.playing)}break}
+ case'ytap':{if(YT.on)toggle();break}
  case'ytfs':{const box=$('#pytBox');if(!box)break;if(document.fullscreenElement){if(document.exitFullscreen)document.exitFullscreen().catch(()=>{})}else{const fn=box.requestFullscreen||box.webkitRequestFullscreen;if(fn)try{fn.call(box)}catch(err){}}break}
  case'ytaudio':ytToggleAudio();break;
  case'ytsync':ytSyncNow();break;
