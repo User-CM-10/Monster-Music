@@ -1215,7 +1215,7 @@ html[data-btn="glass"] .dd-btn:active{
  border-radius:13px!important;
 }
 html[data-btn="glass"] #navind{
- border-radius:16px!important;
+ border-radius:22px!important;
 }
 
 .prank-wrap{display:flex;justify-content:center;margin:2px 0 6px}
@@ -3488,7 +3488,7 @@ function vOpzioni(){
  ${acc('ia','Intelligenza artificiale','Motore, nome, commenti, come parla',aiSettings())}
  ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
  ${acc('dati','Dati e privacy','Azzera ascolti, svuota libreria, privacy',`<div class="t">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
- <div class="ffoot">Monster Music · versione 95 · 14 dicembre 2026</div>`;
+ <div class="ffoot">Monster Music · versione 96 · 14 dicembre 2026</div>`;
 }
 function profSheet(){
  const p=S.profile,f=(id,l,v,ph)=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||''}" autocomplete="off"></label>`;
