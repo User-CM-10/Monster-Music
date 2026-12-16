@@ -1236,7 +1236,7 @@ html[data-btn="glass"] .dd-btn:active{
  border-radius:13px!important;
 }
 html[data-btn="glass"] #navind{
- border-radius:16px!important;
+ border-radius:22px!important;
 }
 
 .prank-wrap{display:flex;justify-content:center;margin:2px 0 6px}
@@ -2725,30 +2725,91 @@ function requestTopAiComment(p,st,force){
  aiReqMap.set(key,pr);
 }
 
-const P={q:[],i:-1,playing:false,pos:0,audio:new Audio(),back:[],speed:1,rate:1,switching:false,endedLock:false,nativeMode:false,playSeq:0,recoverId:'',recovering:false};
+const P={q:[],i:-1,playing:false,pos:0,audio:new Audio(),back:[],speed:1,rate:1,switching:false,swTimer:0,endedLock:false,nativeMode:false,playSeq:0,recoverId:'',recovering:false,nextIdx:-1,nextId:''};
 P.audio.preload='auto';P.audio.playsInline=true;P.audio.setAttribute('playsinline','');P.audio.hidden=true;
 try{document.body.appendChild(P.audio)}catch(e){}
+const AUDIO_URLS=new Map();
+const AUDIO_PENDING=new Map();
+function markAudioUrl(s,url){
+ if(!s||!url)return;
+ const k=String(s.id);
+ s.url=url;delete s.nofile;
+ AUDIO_URLS.delete(k);
+ AUDIO_URLS.set(k,{s,url});
+ if(AUDIO_URLS.size>4){
+  const curId=cur()?String(cur().id):'';
+  const keepNext=String(P.nextId||'');
+  const wrId=(typeof WR!=='undefined'&&WR&&WR.curSongId)?String(WR.curSongId):'';
+  for(const [id,ent] of [...AUDIO_URLS.entries()]){
+   if(AUDIO_URLS.size<=4)break;
+   if(id===curId||id===keepNext||id===wrId)continue;
+   try{URL.revokeObjectURL(ent.url)}catch(e){}
+   if(ent.s&&ent.s.url===ent.url)delete ent.s.url;
+   AUDIO_URLS.delete(id);
+  }
+ }
+}
+async function ensureAudioUrl(s,forceReload){
+ if(!s)return '';
+ const k=String(s.id);
+ if(!forceReload&&s.url){markAudioUrl(s,s.url);return s.url}
+ if(!s.stored)return s.url||'';
+ if(!forceReload&&AUDIO_PENDING.has(k))return AUDIO_PENDING.get(k);
+ const pr=(async()=>{
+  try{
+   const d=await idb();
+   const b=await new Promise(res=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});
+   if(!b){s.nofile=true;return ''}
+   if(s.url){try{URL.revokeObjectURL(s.url)}catch(e){}}
+   const u=URL.createObjectURL(b);
+   markAudioUrl(s,u);
+   return u;
+  }catch(e){return s.url||''}
+  finally{AUDIO_PENDING.delete(k)}
+ })();
+ AUDIO_PENDING.set(k,pr);
+ return pr;
+}
+function planNextTrack(){
+ P.nextIdx=-1;P.nextId='';
+ if(P.nativeMode||!P.q.length)return;
+ const rep=S.settings.repeat;
+ let ni=-1;
+ if(rep==='one')ni=P.i;
+ else if(S.settings.shuffle&&P.q.length>1)ni=randIdx();
+ else{
+  const c=P.i+1;
+  if(c<P.q.length)ni=c;
+  else if(rep==='all')ni=0;
+ }
+ if(ni>=0&&ni<P.q.length){
+  P.nextIdx=ni;
+  const ns=byId(P.q[ni]);
+  if(ns){P.nextId=String(ns.id);if(ns.stored&&!ns.url&&!ns.nofile)ensureAudioUrl(ns,false).catch(()=>{})}
+ }
+}
+function setSwitching(on){
+ clearTimeout(P.swTimer);
+ P.switching=!!on;
+ if(on)P.swTimer=setTimeout(()=>{P.switching=false},4500);
+}
 async function refreshSongBlob(s,resumeAt){
  if(!s||!s.stored||P.nativeMode||P.recovering)return false;
  if(P.recoverId===String(s.id))return false;
  P.recoverId=String(s.id);P.recovering=true;
  try{
-  const d=await idb();
-  const b=await new Promise(res=>{const q=d.transaction('f').objectStore('f').get(String(s.id));q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});
-  if(!b)return false;
-  if(s.url){try{URL.revokeObjectURL(s.url)}catch(e){}}
-  s.url=URL.createObjectURL(b);delete s.nofile;
-  if(!cur()||String(cur().id)!==String(s.id))return false;
+  const u=await ensureAudioUrl(s,true);
+  if(!u||!cur()||String(cur().id)!==String(s.id))return false;
   const seq=++P.playSeq;
-  P.switching=true;P.audio.muted=false;P.audio.src=s.url;
+  setSwitching(true);P.audio.muted=false;P.audio.src=u;
   if(resumeAt>0.5){try{P.audio.currentTime=resumeAt}catch(e){}}
   const pr=P.audio.play();
   if(pr&&pr.then){
    await pr;
-   if(seq===P.playSeq){P.switching=false;P.playing=true;ensureEqRunning();mediaState();mediaPos();renderMini();syncPlayer()}
-  }else{P.switching=false}
+   if(seq===P.playSeq){setSwitching(false);P.playing=true;ensureEqRunning();mediaState();mediaPos();renderMini();syncPlayer()}
+  }else{setSwitching(false)}
   return true;
- }catch(e){P.switching=false;return false}
+ }catch(e){setSwitching(false);return false}
  finally{P.recovering=false}
 }
 const hasNativeAudio=()=>!!(capFP()&&capFP().nativePlayQueue);
@@ -2922,35 +2983,50 @@ function startCur(){
  }
  P.nativeMode=false;
  if(s.nofile){P.playing=false;mediaState();toast('File non trovato: reimportalo dalla sua cartella');renderMini();return}
- P.pos=0;P.playing=true;
- S.recentPlayed=[String(s.id),...(S.recentPlayed||[]).map(String).filter(x=>x!==String(s.id))].slice(0,20);
+ P.pos=0;P.playing=true;P.heard=0;P.lp=0;P.counted=false;P.recoverId='';
  if(S.settings.eqOn||eqNodes)eqApply();
- P.recoverId='';
- if(s.url){
  const seq=++P.playSeq;
- P.switching=true;
- P.audio.muted=false;
- P.audio.src=s.url;
- const pr=P.audio.play();
- if(pr&&pr.then){
- pr.then(()=>{if(seq!==P.playSeq)return;P.switching=false;ensureEqRunning();mediaState();mediaPos()}).catch(err=>{
- if(seq!==P.playSeq)return;
- P.switching=false;
- if(err&&err.name==='AbortError')return;
- if(s.stored&&(!err||err.name!=='NotAllowedError')){
-  refreshSongBlob(s,0).then(ok=>{if(!ok&&seq===P.playSeq&&P.audio.paused){P.playing=false;mediaState();renderMini();syncPlayer()}});
-  return;
- }
- if(P.audio.paused){P.playing=false;mediaState();renderMini();syncPlayer()}
- });
- }else P.switching=false;
+ const playUrlNow=u=>{
+  if(seq!==P.playSeq)return;
+  markAudioUrl(s,u);
+  setSwitching(true);
+  P.audio.muted=false;
+  P.audio.src=u;
+  const pr=P.audio.play();
+  if(pr&&pr.then){
+   pr.then(()=>{if(seq!==P.playSeq)return;setSwitching(false);ensureEqRunning();mediaState();mediaPos();planNextTrack()}).catch(err=>{
+    if(seq!==P.playSeq)return;
+    setSwitching(false);
+    if(err&&err.name==='AbortError')return;
+    if(s.stored&&(!err||err.name!=='NotAllowedError')){
+     refreshSongBlob(s,0).then(ok=>{if(!ok&&seq===P.playSeq&&P.audio.paused){P.playing=false;mediaState();renderMini();syncPlayer()}});
+     return;
+    }
+    if(P.audio.paused){P.playing=false;mediaState();renderMini();syncPlayer()}
+   });
+  }else{setSwitching(false);planNextTrack()}
+ };
+ if(s.url){
+  playUrlNow(s.url);
  }else if(s.stored){
- refreshSongBlob(s,0).then(ok=>{if(!ok&&P.audio.paused){P.playing=false;mediaState();renderMini();syncPlayer()}});
- }else P.audio.pause();
- P.heard=0;P.lp=0;P.counted=false;save();mediaMeta();mediaState();saveNowPlaying();
- renderMini();lyrAuto(s);remixAuto(s);albumAuto(s);genreAuto(s);offlineInfoAuto(s);if(sheetKind==='player')updatePlayer();markNow();kickDisc();
- if(ui.tab==='top')softRefresh();
- updateResumeListAnimated()
+  setSwitching(true);
+  ensureAudioUrl(s,false).then(u=>{
+   if(seq!==P.playSeq)return;
+   if(u){playUrlNow(u)}
+   else{setSwitching(false);P.playing=false;mediaState();toast('File non trovato: reimportalo dalla sua cartella');renderMini();syncPlayer()}
+  });
+ }else{P.audio.pause();planNextTrack()}
+ S.recentPlayed=[String(s.id),...(S.recentPlayed||[]).map(String).filter(x=>x!==String(s.id))].slice(0,20);
+ mediaMeta();mediaState();saveNowPlaying();
+ const finishUi=()=>{
+  save();renderMini();
+  if(sheetKind==='player')updatePlayer();
+  markNow();kickDisc();
+  if(ui.tab==='top')softRefresh();
+  updateResumeListAnimated();
+  if(!document.hidden){lyrAuto(s);remixAuto(s);albumAuto(s);genreAuto(s);offlineInfoAuto(s)}
+ };
+ if(document.hidden){setTimeout(finishUi,220)}else{finishUi()}
 }
 function randIdx(){const n=P.q.length;if(n<2)return P.i;let j;do{j=Math.floor(Math.random()*n)}while(j===P.i);return j}
 function step(d,auto){
@@ -2964,13 +3040,14 @@ function step(d,auto){
  if(auto&&rep==='one'){startCur();return}
  if(!auto&&d<0&&P.pos>3){P.pos=0;const c=cur();if(c&&c.url)P.audio.currentTime=0;syncPlayer();mediaPos();return}
  if(S.settings.shuffle&&P.q.length>1){
- if(d>0){P.back.push(P.i);if(P.back.length>200)P.back.shift();P.i=randIdx()}
+ if(d>0){P.back.push(P.i);if(P.back.length>200)P.back.shift();P.i=(P.nextIdx>=0&&P.nextIdx<P.q.length&&P.nextIdx!==P.i)?P.nextIdx:randIdx()}
  else P.i=P.back.length?P.back.pop():randIdx();
  }else{
  const ni=P.i+d;
  if(auto&&rep==='off'&&ni>=P.q.length){P.playing=false;P.pos=0;const c=cur();if(c&&c.url)P.audio.pause();mediaState();renderMini();syncPlayer();return}
  P.i=(ni+P.q.length)%P.q.length;
  }
+ P.nextIdx=-1;P.nextId='';
  startCur();
 }
 function toggle(){
@@ -3011,26 +3088,29 @@ function toggle(){
  return;
  }
  if(S.settings.eqOn||eqNodes)eqApply();
- const wantPlay=s.url?(P.audio.paused||!P.playing):!P.playing;
+ const wantPlay=(s.url||s.stored)?(P.audio.paused||!P.playing):!P.playing;
  P.playing=wantPlay;
  if(s.url){
  if(wantPlay){
  P.audio.muted=false;
  ensureEqRunning();
  const pr=P.audio.play();
- if(pr&&pr.catch)pr.catch(err=>{if(err&&err.name==='AbortError')return;if(P.audio.paused){P.playing=false;if(YT.on&&YT.mute)ytMirrorLocalState(false);mediaState();renderMini();syncPlayer()}});
+ if(pr&&pr.then){pr.then(()=>planNextTrack()).catch(err=>{if(err&&err.name==='AbortError')return;if(s.stored&&(!err||err.name!=='NotAllowedError')){refreshSongBlob(s,P.pos||0);return}if(P.audio.paused){P.playing=false;if(YT.on&&YT.mute)ytMirrorLocalState(false);mediaState();renderMini();syncPlayer()}})}
  }else P.audio.pause();
+ }else if(s.stored){
+ if(wantPlay){refreshSongBlob(s,P.pos||0).then(ok=>{if(!ok&&P.audio.paused){P.playing=false;mediaState();renderMini();syncPlayer()}})}
+ else P.audio.pause();
  }
  if(YT.on&&YT.mute)ytMirrorLocalState(P.playing);
  mediaState();mediaPos();saveNowPlaying();renderMini();syncPlayer();if(P.playing)kickDisc();
 }
 function toggleShuffle(){
- S.settings.shuffle=!S.settings.shuffle;P.back=[];save();syncPlayer();
+ S.settings.shuffle=!S.settings.shuffle;P.back=[];planNextTrack();save();syncPlayer();
  if(P.nativeMode&&hasNativeAudio())capFP().nativeSetMode({shuffle:!!S.settings.shuffle,repeat:S.settings.repeat||'off'}).catch(()=>{});
  toast(S.settings.shuffle?'Riproduzione casuale attiva':'Riproduzione casuale spenta');
 }
 function cycleRepeat(){
- const o={off:'all',all:'one',one:'off'};S.settings.repeat=o[S.settings.repeat]||'off';save();syncPlayer();
+ const o={off:'all',all:'one',one:'off'};S.settings.repeat=o[S.settings.repeat]||'off';planNextTrack();save();syncPlayer();
  if(P.nativeMode&&hasNativeAudio())capFP().nativeSetMode({shuffle:!!S.settings.shuffle,repeat:S.settings.repeat||'off'}).catch(()=>{});
  toast({off:'Ripetizione spenta',all:'Ripeti tutto',one:'Ripeti questo brano'}[S.settings.repeat]);
 }
@@ -3134,7 +3214,7 @@ P.audio.addEventListener('seeked',()=>{
  if(P.nativeMode)return;
  if(sheetKind==='player'&&$('#lyrScroll'))updateLyrSync(true);
 });
-['stalled','waiting'].forEach(ev=>P.audio.addEventListener(ev,()=>ensureEqRunning()));
+['stalled','waiting'].forEach(ev=>P.audio.addEventListener(ev,()=>{ensureEqRunning();const s=cur();if(!P.nativeMode&&P.playing&&!P.switching&&!P.recovering&&s&&s.stored&&(P.audio.error||P.audio.networkState===3))refreshSongBlob(s,P.pos||0)}));
 function reconcileAudioState(){
  if(hasNativeAudio()){
  capFP().nativeGetState().then(st=>{if(st&&st.active)syncFromNative(st)}).catch(()=>{});
@@ -3151,7 +3231,7 @@ function reconcileAudioState(){
  P.playing=false;mediaState();saveNowPlaying(true);renderMini();syncPlayer();
  }
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconcileAudioState()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(P.playing){ensureEqRunning();mediaState();planNextTrack()}}else{reconcileAudioState()}});
 window.addEventListener('focus',()=>reconcileAudioState());
 setInterval(()=>{
  const s=cur();if(!s||!P.playing||(YT.on&&!YT.mute))return;
@@ -3177,7 +3257,7 @@ setInterval(()=>{
  }
  P.pos=ct;
  saveNowPlaying(false);
- }else{P.pos+=.25*(P.rate||1);if(P.pos>=s.dur){if(!P.counted)recordListen(s);step(1,true)}}
+ }else if(!s.stored){P.pos+=.25*(P.rate||1);if(P.pos>=s.dur){if(!P.counted)recordListen(s);step(1,true)}}
  checkListenProgress(s);
  syncPlayer();const f=$('#mini .fill');if(f&&s.dur>0)f.style.width=Math.min(100,P.pos/s.dur*100)+'%';
 },250);
@@ -5014,16 +5094,24 @@ async function putBlob(id,b){try{const d=await idb();await new Promise((res,rej)
 async function delBlob(id){try{const d=await idb();d.transaction('f','readwrite').objectStore('f').delete(String(id))}catch(e){}}
 async function restoreBlobs(){
  try{const d=await idb();
- for(const s of [...S.songs,...S.hidden]){
- if(isCapNative&&s.capUri){
- s.stored=true;delete s.nofile;
- if(s.hasCov){const c=await new Promise(res=>{const q=d.transaction('f').objectStore('f').get('c'+s.id);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});if(c)COV[s.id]=URL.createObjectURL(c);else{s.hasCov=false;s.covDone=false}}
- continue;
+ const keys=await new Promise(res=>{try{const q=d.transaction('f').objectStore('f').getAllKeys();q.onsuccess=()=>res(new Set((q.result||[]).map(String)));q.onerror=()=>res(null)}catch(e){res(null)}});
+ const all=[...S.songs,...S.hidden];
+ for(const s of all){
+  if(isCapNative&&s.capUri){
+   s.stored=true;delete s.nofile;
+  }else if(s.stored){
+   const k=String(s.id);
+   if(keys){if(keys.has(k))delete s.nofile;else s.nofile=true}
+   else{delete s.nofile}
+  }
+  if(s.hasCov){
+   if(keys&&!keys.has('c'+s.id)){s.hasCov=false;s.covDone=false}
+   else{
+    const c=await new Promise(res=>{const q=d.transaction('f').objectStore('f').get('c'+s.id);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});
+    if(c)COV[s.id]=URL.createObjectURL(c);else{s.hasCov=false;s.covDone=false}
+   }
+  }else if(!s.nofile&&!COV[s.id]&&!s.oggV2){s.covDone=false}
  }
- if(!s.stored)continue;
- const b=await new Promise(res=>{const q=d.transaction('f').objectStore('f').get(String(s.id));q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});
- if(b)s.url=URL.createObjectURL(b);else s.nofile=true;
- if(s.hasCov){const c=await new Promise(res=>{const q=d.transaction('f').objectStore('f').get('c'+s.id);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});if(c)COV[s.id]=URL.createObjectURL(c);else{s.hasCov=false;s.covDone=false}}else if(!s.nofile&&!COV[s.id]&&!s.oggV2){s.covDone=false}}
  }catch(e){S.songs.forEach(s=>{if(s.stored&&!(isCapNative&&s.capUri))s.nofile=true})}
  render(true);retag();if(S.settings.autoSyncMeta!==false&&navigator.onLine)scheduleAutoSync('startup');
 }
@@ -6216,7 +6304,7 @@ async function summarizeLyricsLocally(s,rawLyr){
  const quotePart=reps.length?` I passaggi centrali del testo richiamano immagini come «${reps[0]}»${reps[1]?` e «${reps[1]}»`:''}.`:'';
  return {text:themePart+quotePart,src:'Analisi del testo'};
 }
-const isGenericSummary=item=>!!(!item||!item.text||item.fallback||item.src==='Analisi del testo'||item.src==='Offline'||/^\s*sconosciut[ao]\b/i.test(item.text));
+const isGenericSummary=item=>!!(!item||!item.text||item.fallback||item.src==='Analisi del testo'||item.src==='Offline');
 let aiBatchTail=Promise.resolve();
 async function aiPacedGenerate(prompt,isBatch){
  if(!isBatch)return await aiQuickGenerate(prompt);
@@ -6294,9 +6382,9 @@ async function computeSongSummary(s,allowNetwork,isBatch){
  const unk=/^artista sconosciuto$/i.test(ar||'');
 
  if(allowNetwork&&navigator.onLine&&aiAvailableForComments()){
-  const isRem=/\bremaster/i.test(s.title||'');const pNoLyr=`${NOWS()} Spiega in modo chiaro, naturale e coinvolgente in italiano (3-4 frasi) di cosa parla la canzone «${ct}»${unk?'':' di '+ar}${alb?' (album: '+alb+')':''}${s.year&&!isRem?' ('+s.year+')':''}: il significato del testo, i temi principali e l'atmosfera del brano. Niente elenchi puntati, niente titoli e niente introduzioni tipo "Ecco il riassunto". Se non conosci affatto questa canzone con certezza, rispondi ESATTAMENTE con la parola: SCONOSCIUTA`;
+  const pNoLyr=`${NOWS()} Spiega in modo chiaro, naturale e coinvolgente in italiano (3-4 frasi) di cosa parla la canzone «${ct}»${unk?'':' di '+ar}${alb?' (album: '+alb+')':''}${s.year?' ('+s.year+')':''}: il significato del testo, i temi principali e l'atmosfera del brano. Niente elenchi puntati, niente titoli e niente introduzioni tipo "Ecco il riassunto". Se non conosci affatto questa canzone con certezza, rispondi ESATTAMENTE con la parola: SCONOSCIUTA`;
   let txt=await aiPacedGenerate(pNoLyr,!!isBatch);
-  const unsure=!txt||/^\s*sconosciut[ao]\b/i.test(txt)||/\b(non conosco|non ho informazioni|non riesco a trovare informazioni|non sono sicuro di conoscere)\b/i.test(txt);
+  const unsure=!txt||/^\s*sconosciut[ao]/i.test(txt)||/(non conosco|non ho informazioni|non riesco a trovare informazioni|non sono sicuro di conoscere)/i.test(txt);
   if(txt&&!unsure)return {text:txt,src:AIN()+' · IA'};
 
   let rawLyr=await getLyr(s.id);
@@ -6313,7 +6401,7 @@ async function computeSongSummary(s,allowNetwork,isBatch){
   if(cleaned.length>=40){
    const pWithLyr=`${NOWS()} Basandoti su questo estratto di «${ct}»${unk?'':' di '+ar}, descrivi in 2-3 frasi in italiano il significato, il tema e l'atmosfera del brano, senza citare lunghi versi letterali e senza elenchi puntati.\n\nESTRATTO:\n${cleaned.slice(0,1100)}`;
    const txt2=await aiPacedGenerate(pWithLyr,!!isBatch);
-   if(txt2&&!/^\s*sconosciut[ao]\b/i.test(txt2))return {text:txt2,src:AIN()+' · IA'};
+   if(txt2&&!/^\s*sconosciut[ao]/i.test(txt2))return {text:txt2,src:AIN()+' · IA'};
   }
  }
 
@@ -7031,7 +7119,7 @@ async function importFiles(files,dir){
  const fr=fullRelOf(nf),p=fr.split('/');
  ms.rel=fr;ms.src=p.slice(0,-1).join('/')||p[0];
  if(!ms.edited)ms.folder=p.length>2?p[p.length-2]:p[0];
- if(ms.nofile){const rf=await capMaterializeFile(nf);const okr=await putBlob(ms.id,rf);if(okr){ms.url=URL.createObjectURL(rf);ms.stored=true;delete ms.nofile}}
+ if(ms.nofile){const rf=await capMaterializeFile(nf);const okr=await putBlob(ms.id,rf);if(okr){delete ms.url;ms.stored=true;delete ms.nofile}}
  have.add(fr);movedIds.add(String(ms.id));moved++;
  }
  if(movedIds.size)missing=missing.filter(s=>!movedIds.has(String(s.id)));
@@ -7060,7 +7148,7 @@ async function importFiles(files,dir){
  }
  if(upgraded){relinked++;toast('Collego nativo '+relinked+'…')}
  }else if(ex&&ex.nofile){
- const rf=await capMaterializeFile(f);const okr=await putBlob(ex.id,rf);if(okr){ex.url=URL.createObjectURL(rf);ex.stored=true;delete ex.nofile;if(!COV[ex.id]){try{const rt=await readTags(rf);await saveCover(ex,rt)}catch(e){}}relinked++;toast('Ricollego '+relinked+'…')}
+ const rf=await capMaterializeFile(f);const okr=await putBlob(ex.id,rf);if(okr){delete ex.url;ex.stored=true;delete ex.nofile;if(!COV[ex.id]){try{const rt=await readTags(rf);await saveCover(ex,rt)}catch(e){}}relinked++;toast('Ricollego '+relinked+'…')}
  }
  continue;
  }
@@ -7089,8 +7177,8 @@ async function importFiles(files,dir){
  const durP=new Promise(res=>{const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>res(a.duration||180);a.onerror=()=>res(180);setTimeout(()=>res(180),2500);a.src=url});
  const [dur,t]=await Promise.all([durP,readTags(rf)]);
  const id='u'+Date.now()+Math.random().toString(36).slice(2,6);
- const ok2=await putBlob(id,rf);if(!ok2)lost++;
- const ns={rel:fr,src:src||'File aggiunti',id,title:(t.title||(parts[1]||parts[0])).trim(),artist:(t.artist||t.albumArtist||(parts[1]?parts[0]:'')||gArtist||'Artista sconosciuto').trim(),album:(t.album||gAlbum||'').trim(),year:t.year||'',genre:t.genre||'',dur,folder,stored:ok2,tagged:true,oggV2:true,url};await saveCover(ns,t);if(t.lyr)await saveLyr(ns,t.lyr,'tag');else{const sf=side.get(keyOf(f));if(sf){try{const srf=await capMaterializeFile(sf);await saveLyr(ns,await srf.text(),'file')}catch(e){ns.lyrChk=true}}else ns.lyrChk=true}ns.autoPending=true;S.songs.push(ns);addedIds.push(ns.id);
+ const ok2=await putBlob(id,rf);if(!ok2)lost++;else{try{URL.revokeObjectURL(url)}catch(e){}}
+ const ns={rel:fr,src:src||'File aggiunti',id,title:(t.title||(parts[1]||parts[0])).trim(),artist:(t.artist||t.albumArtist||(parts[1]?parts[0]:'')||gArtist||'Artista sconosciuto').trim(),album:(t.album||gAlbum||'').trim(),year:t.year||'',genre:t.genre||'',dur,folder,stored:ok2,tagged:true,oggV2:true};if(!ok2)ns.url=url;await saveCover(ns,t);if(t.lyr)await saveLyr(ns,t.lyr,'tag');else{const sf=side.get(keyOf(f));if(sf){try{const srf=await capMaterializeFile(sf);await saveLyr(ns,await srf.text(),'file')}catch(e){ns.lyrChk=true}}else ns.lyrChk=true}ns.autoPending=true;S.songs.push(ns);addedIds.push(ns.id);
  if(added%10===0){save();render(true)}
  }
  importTarget=null;if(addedIds.length&&S.settings.detectRemixes!==false){invalidateOrigCache();ensureOrigIndex()}save();render(true);renderMini();
@@ -8346,14 +8434,15 @@ function wrappedStopBg(){
 }
 function wrappedPlayBg(songId){
  if(WR.muted||!songId){if(WR.muted)try{WR.audio.pause()}catch(e){}return}
- const s=byId(songId);if(!s||s.nofile||!s.url)return;
+ const s=byId(songId);if(!s||s.nofile||(!s.url&&!s.stored))return;
  if(WR.curSongId===String(s.id)&&!WR.audio.paused)return;
  WR.curSongId=String(s.id);
- try{
- WR.audio.src=s.url;
- WR.audio.currentTime=0;
- WR.audio.play().catch(()=>{});
- }catch(e){}
+ const goUrl=u=>{
+  if(!u||WR.muted||!WR.open||WR.curSongId!==String(s.id))return;
+  try{WR.audio.src=u;WR.audio.currentTime=0;WR.audio.play().catch(()=>{})}catch(e){}
+ };
+ if(s.url)goUrl(s.url);
+ else ensureAudioUrl(s,false).then(goUrl);
 }
 let wrOpening=false;
 function wrappedHasBadGenres(d){
