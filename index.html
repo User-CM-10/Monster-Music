@@ -3626,7 +3626,7 @@ function vOpzioni(){
  ${acc('ia','Intelligenza artificiale','Motore, nome, commenti, come parla',aiSettings())}
  ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
  ${acc('dati','Dati e privacy','Azzera ascolti, svuota libreria, privacy',`<div class="t">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
- <div class="ffoot">Monster Music · versione 96 · 15 dicembre 2026</div>`;
+ <div class="ffoot">Monster Music · versione 97 · 16 dicembre 2026</div>`;
 }
 function profSheet(){
  const p=S.profile,f=(id,l,v,ph)=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||''}" autocomplete="off"></label>`;
@@ -6216,7 +6216,7 @@ async function summarizeLyricsLocally(s,rawLyr){
  const quotePart=reps.length?` I passaggi centrali del testo richiamano immagini come «${reps[0]}»${reps[1]?` e «${reps[1]}»`:''}.`:'';
  return {text:themePart+quotePart,src:'Analisi del testo'};
 }
-const isGenericSummary=item=>!!(!item||!item.text||item.fallback||item.src==='Analisi del testo'||item.src==='Offline');
+const isGenericSummary=item=>!!(!item||!item.text||item.fallback||item.src==='Analisi del testo'||item.src==='Offline'||/^\s*sconosciut[ao]\b/i.test(item.text));
 let aiBatchTail=Promise.resolve();
 async function aiPacedGenerate(prompt,isBatch){
  if(!isBatch)return await aiQuickGenerate(prompt);
@@ -6294,9 +6294,9 @@ async function computeSongSummary(s,allowNetwork,isBatch){
  const unk=/^artista sconosciuto$/i.test(ar||'');
 
  if(allowNetwork&&navigator.onLine&&aiAvailableForComments()){
-  const pNoLyr=`${NOWS()} Spiega in modo chiaro, naturale e coinvolgente in italiano (3-4 frasi) di cosa parla la canzone «${ct}»${unk?'':' di '+ar}${alb?' (album: '+alb+')':''}${s.year?' ('+s.year+')':''}: il significato del testo, i temi principali e l'atmosfera del brano. Niente elenchi puntati, niente titoli e niente introduzioni tipo "Ecco il riassunto". Se non conosci affatto questa canzone con certezza, rispondi ESATTAMENTE con la parola: SCONOSCIUTA`;
+  const isRem=/\bremaster/i.test(s.title||'');const pNoLyr=`${NOWS()} Spiega in modo chiaro, naturale e coinvolgente in italiano (3-4 frasi) di cosa parla la canzone «${ct}»${unk?'':' di '+ar}${alb?' (album: '+alb+')':''}${s.year&&!isRem?' ('+s.year+')':''}: il significato del testo, i temi principali e l'atmosfera del brano. Niente elenchi puntati, niente titoli e niente introduzioni tipo "Ecco il riassunto". Se non conosci affatto questa canzone con certezza, rispondi ESATTAMENTE con la parola: SCONOSCIUTA`;
   let txt=await aiPacedGenerate(pNoLyr,!!isBatch);
-  const unsure=!txt||/^\s*sconosciut[ao]/i.test(txt)||/(non conosco|non ho informazioni|non riesco a trovare informazioni|non sono sicuro di conoscere)/i.test(txt);
+  const unsure=!txt||/^\s*sconosciut[ao]\b/i.test(txt)||/\b(non conosco|non ho informazioni|non riesco a trovare informazioni|non sono sicuro di conoscere)\b/i.test(txt);
   if(txt&&!unsure)return {text:txt,src:AIN()+' · IA'};
 
   let rawLyr=await getLyr(s.id);
@@ -6313,7 +6313,7 @@ async function computeSongSummary(s,allowNetwork,isBatch){
   if(cleaned.length>=40){
    const pWithLyr=`${NOWS()} Basandoti su questo estratto di «${ct}»${unk?'':' di '+ar}, descrivi in 2-3 frasi in italiano il significato, il tema e l'atmosfera del brano, senza citare lunghi versi letterali e senza elenchi puntati.\n\nESTRATTO:\n${cleaned.slice(0,1100)}`;
    const txt2=await aiPacedGenerate(pWithLyr,!!isBatch);
-   if(txt2&&!/^\s*sconosciut[ao]/i.test(txt2))return {text:txt2,src:AIN()+' · IA'};
+   if(txt2&&!/^\s*sconosciut[ao]\b/i.test(txt2))return {text:txt2,src:AIN()+' · IA'};
   }
  }
 
