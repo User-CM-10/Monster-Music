@@ -3882,9 +3882,90 @@ function syncNav(){
 let goRaf=0;
 function go(tab){
  if(tab===ui.tab){
- if(ui.detail){ui.dir=-1;ui.detail=null;ui.tabMem[tab]={detail:null,scroll:0};armBack();render();return}
- const m=$('#main');if(m&&m.scrollTop>0)m.scrollTo({top:0,behavior:'smooth'});
- return;
+  const m=$('#main');
+  let didReset=false,needFullRender=false,needScrollReset=false;
+  const openAccs=(tab==='cartelle'||tab==='opzioni')?[...document.querySelectorAll('#main details.acc[open]:not([data-closing])')]:[];
+  if(openAccs.length){openAccs.forEach(d=>accAnim(d,false));didReset=true}
+  if(ui.detail){
+   ui.dir=-1;ui.detail=null;
+   if(selMode){selMode=false;SEL.clear()}
+   if(tab==='cartelle'||tab==='opzioni')OPEN.clear();
+   ui.tabMem[tab]={detail:null,scroll:0};
+   needFullRender=true;didReset=true;
+  }
+  if(tab==='home'){
+   const hq=$('#hq');
+   if(ui.hq||(hq&&hq.value)){
+    ui.hq='';
+    if(hq){hq.value='';if(document.activeElement===hq)hq.blur()}
+    if(!needFullRender){
+     const hb=$('#hbody');
+     if(hb){hb.innerHTML=homeBody('');refreshMarquee(hb);syncEdgeBlurs()}
+     needScrollReset=true;
+    }
+    didReset=true;
+   }else if(hq&&document.activeElement===hq){hq.blur()}
+  }else if(tab==='brani'){
+   const qEl=$('#q');
+   if(ui.q||(qEl&&qEl.value)){
+    ui.q='';
+    if(qEl){qEl.value='';if(document.activeElement===qEl)qEl.blur()}
+    if(!needFullRender){
+     if(selMode){selMode=false;SEL.clear();renderSel()}
+     const bl=$('#blist');
+     if(bl){bl.innerHTML=brList();markNow(true);refreshMarquee(bl);syncEdgeBlurs();if(window.paintFast)paintFast();if(CHUNK_JOB)startChunks()}
+     needScrollReset=true;
+    }
+    didReset=true;
+   }else if(qEl&&document.activeElement===qEl){qEl.blur()}
+  }else if(tab==='artisti'){
+   const aqEl=$('#aq');
+   if(ui.aq||(aqEl&&aqEl.value)){
+    ui.aq='';
+    if(aqEl){aqEl.value='';if(document.activeElement===aqEl)aqEl.blur()}
+    if(!needFullRender){
+     const al=$('#alist');
+     if(al){al.innerHTML=artList();refreshMarquee(al);syncEdgeBlurs();if(window.paintFast)paintFast();if(CHUNK_JOB)startChunks()}
+     needScrollReset=true;
+    }
+    didReset=true;
+   }else if(aqEl&&document.activeElement===aqEl){aqEl.blur()}
+  }else if(tab==='playlist'){
+   const np=$('#npname');
+   if(ui.newpl||(np&&np.value)){
+    ui.newpl='';
+    if(np){np.value='';if(document.activeElement===np)np.blur()}
+    didReset=true;
+   }else if(np&&document.activeElement===np){np.blur()}
+  }else if(tab==='cartelle'){
+   const nf=$('#nfname');
+   if(nf&&nf.value){
+    nf.value='';
+    if(document.activeElement===nf)nf.blur();
+    didReset=true;
+   }else if(nf&&document.activeElement===nf){nf.blur()}
+  }
+  if(selMode&&!needFullRender){
+   selMode=false;SEL.clear();
+   paintSel();
+   if(tab==='brani'){
+    const bl=$('#blist');
+    if(bl){bl.innerHTML=brList();markNow(true);refreshMarquee(bl);if(CHUNK_JOB)startChunks()}
+   }
+   didReset=true;
+  }
+  if(needFullRender){armBack();render(false,0,true);return}
+  if(needScrollReset){
+   ui.tabMem[tab]={detail:null,scroll:0};
+   if(m&&m.scrollTop>0)m.scrollTop=0;
+   if(window.paintFast)paintFast();
+   syncHeaderScrolled();
+   armBack();
+   return;
+  }
+  if(didReset)armBack();
+  if(m&&m.scrollTop>2)m.scrollTo({top:0,behavior:'smooth'});
+  return;
  }
  saveTabState();
  ui.dir=tabs().findIndex(t=>t[0]===tab)>tabs().findIndex(t=>t[0]===ui.tab)?1:-1;
