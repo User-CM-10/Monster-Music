@@ -1379,6 +1379,26 @@ html.is-playing .pod.now,html.is-playing .top-row.now{animation:topGlow 2.6s eas
 html:not(.is-playing) .top-live i{animation-play-state:paused;transform:scaleY(.38);opacity:.78}
 @keyframes topEq{0%{transform:scaleY(.26)}100%{transform:scaleY(1)}}
 html.lowpower .pod.now,html.lowpower .top-row.now{animation:none!important}
+.wel-wrap{display:flex;flex-direction:column;gap:12px;margin:4px 0 8px}
+.wel-hero{position:relative;overflow:hidden;padding:20px 16px 18px;text-align:center;background:radial-gradient(circle at 85% 15%,color-mix(in srgb,var(--violet) 26%,transparent),transparent 52%),radial-gradient(circle at 12% 90%,color-mix(in srgb,var(--sun) 20%,transparent),transparent 50%),var(--card);isolation:isolate}
+.wel-hero>*{position:relative;z-index:1}
+.wel-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--ink);background:color-mix(in srgb,var(--violet) 22%,transparent);border:1px solid color-mix(in srgb,var(--violet) 48%,transparent);margin-bottom:8px}
+.wel-title{font:30px/1.05 var(--f-d);margin:0 0 8px;color:var(--ink);letter-spacing:.4px}
+.wel-desc{font-size:16.5px;line-height:1.38;color:var(--ink2);margin:0 auto 16px;max-width:340px;white-space:normal}
+.wel-cta{width:100%;max-width:290px;justify-content:center;min-height:48px;font-weight:700;margin:0 auto}
+.wel-lbl{font:700 13px/1 var(--f-b);letter-spacing:1.1px;text-transform:uppercase;color:var(--ink2);margin:4px 2px -4px}
+.wel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wel-feat{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:13px 12px;text-align:left;min-width:0;border-radius:20px;transition:border-radius .34s var(--m3-shape),transform .22s var(--m3-press),border-color .24s ease,background-color .24s ease,box-shadow .24s ease}
+.wel-feat:active{transform:scale(.95);border-radius:12px}
+.wel-ico{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:color-mix(in srgb,var(--violet) 22%,transparent);border:1px solid color-mix(in srgb,var(--violet) 44%,transparent);color:var(--violet);flex:none}
+.wel-ico .ic{width:20px;height:20px}
+.wel-ft{font-size:17.5px;font-weight:700;line-height:1.15;color:var(--ink);white-space:normal}
+.wel-fs{font-size:14px;line-height:1.28;color:var(--ink2);white-space:normal}
+html[data-btn="glass"] .wel-hero,html[data-btn="glass"] .wel-feat{background-color:color-mix(in srgb,var(--paper) min(90%,calc(var(--glass-op) + 10%)),transparent)!important;backdrop-filter:blur(var(--glass-blur,18px)) saturate(170%);-webkit-backdrop-filter:blur(var(--glass-blur,18px)) saturate(170%);box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 14%,transparent),0 6px 18px rgba(0,0,0,.16)}
+html[data-btn="glass"] .wel-hero{border-radius:24px!important}
+html[data-btn="glass"] .wel-feat{border-radius:20px!important}
+html[data-btn="glass"] .wel-feat:active{border-radius:12px!important}
+html.lowpower[data-btn="glass"] .wel-hero,html.lowpower[data-btn="glass"] .wel-feat{background-color:var(--card)!important;box-shadow:0 2px 6px rgba(0,0,0,.18)!important}
 </style>
 </head>
 <body>
@@ -3987,7 +4007,7 @@ function updateResumeListAnimated(){
 }
 function homeBody(q){
  q=norm(q);
- if(!S.songs.length){ui.ctx=[];return emptyLib()}
+ if(!S.songs.length){ui.ctx=[];return emptyLib(true)}
  if(q){
  const ss=S.songs.filter(s=>norm([s.title,s.artist,artistDisplay(s),...origArtistsOf(s),s.album,albumDisplay(s),genreDisplay(s)].join(' ')).includes(q)).slice(0,40);
  const aa=artists().filter(a=>norm(a).includes(q)).slice(0,10);
@@ -4019,8 +4039,8 @@ function homeBody(q){
 }
 function vHome(){
  const n=S.songs.length,a=artists().length;
- return `<h1><span class="hl">${greet()}</span>${profName()?', '+esc(profName()):''}!</h1><p class="sub">${n?`${n} brani e ${a} artisti ti aspettano.`:'Benvenuto in Monster Music.'}</p>
- <label class="search sk">${ic('search')}<input id="hq" type="search" placeholder="Cerca brani o artisti…" value="${esc(ui.hq)}" autocomplete="off"></label>
+ return `<h1><span class="hl">${greet()}</span>${profName()?', '+esc(profName()):''}!</h1><p class="sub">${n?`${n} brani e ${a} artisti ti aspettano.`:'Il tuo spazio musicale offline è pronto.'}</p>
+ ${n?`<label class="search sk">${ic('search')}<input id="hq" type="search" placeholder="Cerca brani o artisti…" value="${esc(ui.hq)}" autocomplete="off"></label>`:''}
  <div id="hbody">${homeBody(ui.hq)}</div>`;
 }
 
@@ -5652,7 +5672,34 @@ async function restoreBlobs(){
  }catch(e){S.songs.forEach(s=>{if(s.stored&&!(isCapNative&&s.capUri))s.nofile=true})}
  render(true);retag();if(S.settings.autoSyncMeta!==false&&navigator.onLine)scheduleAutoSync('startup');
 }
-const emptyLib=()=>`<div class="empty sk"><p>La libreria è vuota. Importa i tuoi brani per iniziare.</p><div class="bar" style="justify-content:center">${dirSupported?`<label class="btn" for="dirIn" tabindex="0" data-a="importfolder">${ic('up')} Importa cartella</label>`:''}<label class="btn alt" for="fileIn" tabindex="0" data-a="import">${ic('up')} Scegli file</label></div></div>`;
+function emptyLib(isHome){
+ const impBtn=`<label class="btn${isHome?' wel-cta':''}" for="fileIn" tabindex="0" data-a="import">${ic('up')} Importa musica</label>`;
+ if(!isHome){
+  return `<div class="empty sk"><p style="margin:0 0 12px">La libreria è vuota. Importa i tuoi brani per iniziare.</p><div class="bar" style="justify-content:center;margin:0">${impBtn}</div></div>`;
+ }
+ const hasProf=!!([S.profile.first,S.profile.last,S.profile.user].filter(Boolean).length);
+ const aiName=esc(AIN());
+ return `<div class="wel-wrap">
+  <div class="wel-hero sk">
+   <span class="wel-badge">Lettore offline · 100% privato</span>
+   <div class="wel-title">La tua musica, a modo tuo</div>
+   <p class="wel-desc">Ascolta i tuoi brani MP3, FLAC, M4A, Opus o WAV direttamente dal dispositivo, senza account né pubblicità. Tutto resta sul tuo telefono.</p>
+   ${impBtn}
+  </div>
+  <div class="wel-lbl">Scopri cosa puoi fare</div>
+  <div class="wel-grid">
+   <button type="button" class="wel-feat sk" data-a="goset" data-id="aspetto"><span class="wel-ico">${ic('gear')}</span><div class="wel-ft">Temi &amp; Stile</div><div class="wel-fs">10 temi animati, vetro liquido, onde e sfondi tuoi.</div></button>
+   <button type="button" class="wel-feat sk" data-a="ai"><span class="wel-ico">${ic('spark')}</span><div class="wel-ft">Chiedi a ${aiName}</div><div class="wel-fs">Commenti sui brani, consigli e chat sui tuoi gusti.</div></button>
+   <button type="button" class="wel-feat sk" data-a="goset" data-id="eq"><span class="wel-ico">${ic('note')}</span><div class="wel-ft">Audio, Testi &amp; Video</div><div class="wel-fs">Equalizzatore, testi sincronizzati tradotti e video YouTube.</div></button>
+   <button type="button" class="wel-feat sk" data-a="tab" data-id="top"><span class="wel-ico">${ic('chart')}</span><div class="wel-ft">Top &amp; Wrapped</div><div class="wel-fs">Statistiche d'ascolto, podio e riepilogo annuale 3D.</div></button>
+  </div>
+  <div class="wel-lbl">Configurazione rapida</div>
+  <div class="m3-grp cols2" style="margin:0">
+   <button type="button" class="btn alt" data-a="prof">${ic('user')} ${hasProf?'Modifica profilo':'Crea profilo'}</button>
+   <label class="btn alt" for="bkIn" tabindex="0">${ic('down')} Ripristina backup</label>
+  </div>
+ </div>`;
+}
 const u8=async(f,a,b)=>new Uint8Array(await f.slice(a,b).arrayBuffer());
 function decText(b,enc){
  let t;
@@ -8007,6 +8054,7 @@ document.addEventListener('click',e=>{
  case'delpl':if(confirmTap(t,'Tocca ancora')){S.playlists=S.playlists.filter(x=>x.id!==id);S.settings.pinnedPlaylists=(S.settings.pinnedPlaylists||[]).filter(x=>String(x)!==String(id));ui.detail=null;ui.tabMem[ui.tab]={detail:null,scroll:0};armBack();save();render();toast('Playlist eliminata')}break;
  case'delsong':if(confirmTap(t,'Tocca ancora')){purgeSongsByIds([id]);save();closeSheet();render(true);renderMini();toast('Brano eliminato')}break;
  case'opzioni':if(ui.tab==='opzioni'){go(ui.prevTab&&ui.prevTab!=='opzioni'?ui.prevTab:'home')}else{ui.prevTab=ui.tab;jump('opzioni',null)}break;
+ case'goset':{ui.prevTab=ui.tab;saveTabState();resetView();OPEN.clear();if(id)OPEN.add(id);ui.tab='opzioni';ui.detail=null;ui.lastTab='opzioni';ui.dir=1;armBack();render(false,0);if(id)setTimeout(()=>{const el=document.querySelector('[data-acc="'+id+'"]');if(el)el.scrollIntoView({behavior:'smooth',block:'start'})},120);break}
  case'goart':closeSheet();jump('artisti',{t:'art',id});break;
  case'gopl':jump('playlist',{t:'pl',id});break;
  case'shuffle':{S.settings.shuffle=true;save();const q=S.songs.map(s=>String(s.id));for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}if(q.length)playSong(q[0],q);break}
