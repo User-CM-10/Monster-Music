@@ -1367,6 +1367,7 @@ html.lowpower .pod.now,html.lowpower .top-row.now{animation:none!important}
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="fileIn" class="vh" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus" multiple tabindex="-1" aria-hidden="true">
 <input type="file" id="dirIn" class="vh" multiple webkitdirectory tabindex="-1" aria-hidden="true">
+<input type="file" id="bkpIn" class="vh" accept="application/json,.json,text/plain" tabindex="-1" aria-hidden="true">
 
 <script>
 const $=s=>document.querySelector(s);
@@ -3805,7 +3806,7 @@ function vOpzioni(){
  <div class="set-sec">Assistente e account</div>
  ${acc('ia','Intelligenza artificiale','Motore, nome, commenti, come parla',aiSettings())}
  ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
- ${acc('dati','Dati e privacy','Azzera ascolti, svuota libreria, privacy',`<div class="t">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
+ ${acc('dati','Dati e privacy','Backup, azzera ascolti, svuota libreria, privacy',`<div class="t">Backup e ripristino</div><p class="sub">Salva o ripristina cronologia ascolti, profilo, gusti, playlist e impostazioni. I brani e le copertine restano sempre intatti.</p><div class="m3-grp cols2"><button type="button" class="btn" data-a="bkpexp">${ic('down')} Esporta backup</button><label class="btn alt" for="bkpIn" tabindex="0">${ic('up')} Ripristina backup</label></div><div class="t secsep">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
  <div class="ffoot">Monster Music · versione 100 · 17 dicembre 2026</div>`;
 }
 function profSheet(){
@@ -3823,6 +3824,242 @@ function profSheet(){
  ${f('p_notes','Altro che '+AIN()+' dovrebbe sapere',p.notes)}
  <div class="bar"><button class="btn">${ic('plus')} Salva</button><button type="button" class="btn alt" data-a="closeall">Annulla</button></div>
  </form>`);
+}
+let pendingBkp=null;
+function buildBackupPayload(){
+ const songMap={};
+ const addRef=rawId=>{
+  const k=String(rawId||'');
+  if(!k||songMap[k])return;
+  const s=byId(k)||((S.hidden||[]).find(x=>String(x.id)===k));
+  if(!s)return;
+  songMap[k]={t:String(s.title||''),a:String(s.artist||''),al:String(s.album||''),r:String(s.rel||''),d:Math.round(Number(s.dur)||0)};
+ };
+ (S.history||[]).forEach(e=>{if(e&&e.s)addRef(e.s)});
+ (S.recentPlayed||[]).forEach(addRef);
+ (S.playlists||[]).forEach(p=>{if(p&&Array.isArray(p.songs))p.songs.forEach(addRef)});
+ const stCopy=Object.assign({},S.settings||{});
+ delete stCopy.apiKey;delete stCopy.geminiKey;
+ delete stCopy.bgImg;delete stCopy.bgId;delete stCopy.bgs;
+ stCopy.covers='own';
+ stCopy.btn='glass';
+ return {
+  app:'monster-music',
+  kind:'mm-backup',
+  schema:2,
+  version:100,
+  createdAt:Date.now(),
+  history:(S.history||[]).filter(e=>e&&e.s&&isFinite(Number(e.t))).map(e=>({s:String(e.s),t:Number(e.t)})),
+  recentPlayed:(S.recentPlayed||[]).map(String).slice(0,20),
+  profile:Object.assign({first:'',last:'',user:'',sex:'',age:'',city:'',genres:'',artists:'',when:'',notes:''},S.profile||{}),
+  playlists:(S.playlists||[]).map(p=>({id:String(p.id),name:String(p.name||''),songs:(p.songs||[]).map(String)})),
+  wrapped:S.wrapped&&typeof S.wrapped==='object'?S.wrapped:{},
+  settings:stCopy,
+  songMap
+ };
+}
+async function exportBackup(){
+ try{
+  const payload=buildBackupPayload();
+  const json=JSON.stringify(payload,null,2);
+  const now=new Date();
+  const pad=n=>String(n).padStart(2,'0');
+  const fname=`monster-music-backup-${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}.json`;
+  const blob=new Blob([json],{type:'application/json'});
+  if(isCapNative&&navigator.canShare){
+   const file=new File([blob],fname,{type:'application/json'});
+   if(navigator.canShare({files:[file]})){
+    try{await navigator.share({title:'Backup Monster Music',files:[file]});toast('Backup esportato!');return}
+    catch(err){if(err&&err.name==='AbortError')return}
+   }
+  }
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download=fname;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>{try{URL.revokeObjectURL(url)}catch(e){}},10000);
+  toast('Backup scaricato ('+payload.history.length+' ascolti)');
+ }catch(e){toast('Errore durante la creazione del backup')}
+}
+function parseBackupData(raw){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const hasAny=raw.kind==='mm-backup'||raw.app==='monster-music'||Array.isArray(raw.history)||(raw.profile&&typeof raw.profile==='object')||(raw.settings&&typeof raw.settings==='object')||Array.isArray(raw.playlists);
+ if(!hasAny)return null;
+ const songMap=Object.assign({},raw.songMap&&typeof raw.songMap==='object'?raw.songMap:{});
+ if(Array.isArray(raw.songs)){
+  for(const s of raw.songs){
+   if(!s||!s.id)continue;
+   const k=String(s.id);
+   if(!songMap[k])songMap[k]={t:String(s.title||''),a:String(s.artist||''),al:String(s.album||''),r:String(s.rel||''),d:Math.round(Number(s.dur)||0)};
+  }
+ }
+ return {
+  createdAt:Number(raw.createdAt)||0,
+  history:Array.isArray(raw.history)?raw.history.filter(e=>e&&e.s!=null&&isFinite(Number(e.t))&&Number(e.t)>0).map(e=>({s:String(e.s),t:Number(e.t)})):[],
+  recentPlayed:Array.isArray(raw.recentPlayed)?raw.recentPlayed.map(String).filter(Boolean):[],
+  profile:raw.profile&&typeof raw.profile==='object'?raw.profile:null,
+  playlists:Array.isArray(raw.playlists)?raw.playlists.filter(p=>p&&String(p.name||'').trim()):[],
+  wrapped:raw.wrapped&&typeof raw.wrapped==='object'?raw.wrapped:null,
+  settings:raw.settings&&typeof raw.settings==='object'?raw.settings:null,
+  songMap
+ };
+}
+function buildSongResolver(songMap){
+ const byExact=new Set();
+ const byRel=new Map(),byFile=new Map(),byTA=new Map(),byT=new Map();
+ const baseOf=r=>String(r||'').split('/').pop().replace(/\.[^.]+$/,'');
+ for(const s of [...S.songs,...(S.hidden||[])]){
+  const id=String(s.id);
+  byExact.add(id);
+  if(s.rel){
+   const nr=norm(s.rel);if(nr&&!byRel.has(nr))byRel.set(nr,id);
+   const nf=norm(baseOf(s.rel));if(nf&&!byFile.has(nf))byFile.set(nf,id);
+  }
+  const nt=norm(s.title),na=norm(s.artist);
+  if(nt&&na){const ta=nt+'\0'+na;if(!byTA.has(ta))byTA.set(ta,id)}
+  if(nt){let arr=byT.get(nt);if(!arr){arr=[];byT.set(nt,arr)}arr.push({id,d:Math.round(Number(s.dur)||0)})}
+ }
+ return oldId=>{
+  const k=String(oldId||'');
+  if(!k)return '';
+  if(byExact.has(k))return k;
+  const ref=songMap&&songMap[k];
+  if(!ref)return k;
+  if(ref.r){
+   const nr=norm(ref.r);if(nr&&byRel.has(nr))return byRel.get(nr);
+   const nf=norm(baseOf(ref.r));if(nf&&byFile.has(nf))return byFile.get(nf);
+  }
+  const nt=norm(ref.t),na=norm(ref.a);
+  if(nt&&na){const ta=nt+'\0'+na;if(byTA.has(ta))return byTA.get(ta)}
+  if(nt&&byT.has(nt)){
+   const arr=byT.get(nt);
+   if(arr.length===1)return arr[0].id;
+   if(ref.d>0){
+    const hit=arr.find(x=>Math.abs(x.d-ref.d)<=4);
+    if(hit)return hit.id;
+   }
+  }
+  return k;
+ };
+}
+async function openBackupFile(f){
+ if(!f)return;
+ try{
+  const txt=await f.text();
+  const parsed=parseBackupData(JSON.parse(txt));
+  if(!parsed){toast('Questo file non è un backup valido di Monster Music');return}
+  pendingBkp=parsed;
+  const dtStr=parsed.createdAt?new Date(parsed.createdAt).toLocaleString('it-IT',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'data non indicata';
+  const hasHist=parsed.history.length>0||parsed.recentPlayed.length>0||(parsed.wrapped&&Object.keys(parsed.wrapped).length>0);
+  const hasTaste=!!(parsed.profile&&Object.values(parsed.profile).some(v=>String(v||'').trim()))||parsed.playlists.length>0;
+  const hasSet=!!parsed.settings;
+  openSheet('bkp',`<div class="grab"></div><h2 style="margin-top:0">Ripristina <span class="hl">backup</span></h2>
+  <p class="sub">File: <b>${esc(f.name)}</b> · ${esc(dtStr)}</p>
+  <form class="form" id="bkpf">
+   <div class="list">
+    <label class="pickrow sk"><input type="checkbox" id="bk_hist"${hasHist?' checked':''}><div><div class="t">Cronologia ascolti e Wrapped</div><div class="s">${parsed.history.length} ascolti${parsed.wrapped&&Object.keys(parsed.wrapped).length?' · '+Object.keys(parsed.wrapped).length+' Wrapped':''}</div></div></label>
+    <label class="pickrow sk"><input type="checkbox" id="bk_merge" checked><div><div class="t">Unisci agli ascolti attuali</div><div class="s">Attivo: aggiunge senza duplicati. Spento: sostituisce la cronologia.</div></div></label>
+    <label class="pickrow sk"><input type="checkbox" id="bk_taste"${hasTaste?' checked':''}><div><div class="t">Profilo, gusti e playlist</div><div class="s">${parsed.playlists.length} playlist · gusti musicali e preferenze</div></div></label>
+    <label class="pickrow sk"><input type="checkbox" id="bk_set"${hasSet?' checked':''}><div><div class="t">Impostazioni e tema</div><div class="s">Stile, colori Onde, equalizzatore, assistente e lettore</div></div></label>
+   </div>
+   <p class="sub" style="margin:2px 0 0">I brani salvati e tutte le loro copertine non vengono toccati.</p>
+   <div class="bar"><button class="btn">${ic('up')} Ripristina</button><button type="button" class="btn alt" data-a="closeall">Annulla</button></div>
+  </form>`);
+ }catch(e){toast('Impossibile leggere il file di backup')}
+}
+function applyBackupRestore(opts){
+ const d=pendingBkp;if(!d)return;
+ pendingBkp=null;
+ const resolveId=buildSongResolver(d.songMap);
+ const parts=[];
+ if(opts.hist){
+  const mapped=d.history.map(e=>({s:resolveId(e.s),t:e.t})).filter(e=>e.s&&isFinite(e.t)&&e.t>0);
+  const base=opts.merge?(S.history||[]).slice():[];
+  const seen=new Set();
+  const merged=[];
+  for(const e of [...base,...mapped]){
+   const sid=String(e.s),tm=Number(e.t);
+   const dk=sid+'|'+Math.round(tm/1000);
+   if(seen.has(dk))continue;
+   seen.add(dk);merged.push({s:sid,t:tm});
+  }
+  merged.sort((a,b)=>a.t-b.t);
+  S.history=merged;
+  if(d.recentPlayed.length){
+   const rMap=d.recentPlayed.map(resolveId).filter(id=>byId(id));
+   const rBase=opts.merge?(S.recentPlayed||[]).map(String):[];
+   S.recentPlayed=[...new Set([...rBase,...rMap])].slice(0,20);
+  }
+  if(d.wrapped&&typeof d.wrapped==='object'){
+   S.wrapped=Object.assign({},S.wrapped||{},d.wrapped);
+  }
+  parts.push('cronologia');
+ }
+ if(opts.taste){
+  if(d.profile&&typeof d.profile==='object'){
+   const pk=['first','last','user','sex','age','city','genres','artists','when','notes'];
+   for(const k of pk){
+    if(d.profile[k]!=null)S.profile[k]=String(d.profile[k]);
+   }
+  }
+  if(d.playlists.length){
+   for(const bp of d.playlists){
+    const nm=String(bp.name||'').trim();if(!nm)continue;
+    const ms=[...new Set((bp.songs||[]).map(resolveId).filter(Boolean))];
+    const ex=S.playlists.find(p=>String(p.id)===String(bp.id)||norm(p.name)===norm(nm));
+    if(ex){ex.songs=[...new Set([...(ex.songs||[]).map(String),...ms])]}
+    else{S.playlists.push({id:String(bp.id||('p'+Date.now()+Math.random().toString(36).slice(2,5))),name:nm,songs:ms})}
+   }
+  }
+  if(d.settings){
+   if(Array.isArray(d.settings.pinnedFolders))S.settings.pinnedFolders=d.settings.pinnedFolders.map(String);
+   if(Array.isArray(d.settings.pinnedPlaylists))S.settings.pinnedPlaylists=d.settings.pinnedPlaylists.map(String);
+  }
+  parts.push('gusti e profilo');
+ }
+ if(opts.set&&d.settings){
+  const keepBg={bgImg:S.settings.bgImg,bgId:S.settings.bgId,bgs:Array.isArray(S.settings.bgs)?S.settings.bgs:[]};
+  const keepKeys={apiKey:S.settings.apiKey,geminiKey:S.settings.geminiKey};
+  const src=Object.assign({},d.settings);
+  delete src.covers;delete src.btn;
+  delete src.bgImg;delete src.bgId;delete src.bgs;
+  delete src.apiKey;delete src.geminiKey;
+  const nextPersona=src.persona&&typeof src.persona==='object'?Object.assign({tone:'def',addr:'libero',emoji:'def',text:''},S.settings.persona||{},src.persona):S.settings.persona;
+  const nextCustom=src.custom&&typeof src.custom==='object'?Object.assign({bg:'#0b0506',ink:'#f7ece8',c1:'#e11d2a',c2:'#ff8a00',c3:'#7b4dff',icon:'mm',round:'soft'},S.settings.custom||{},src.custom):S.settings.custom;
+  delete src.persona;delete src.custom;
+  Object.assign(S.settings,src);
+  S.settings.persona=nextPersona;
+  S.settings.custom=nextCustom;
+  S.settings.covers='own';
+  S.settings.btn='glass';
+  S.settings.discSpin=true;
+  S.settings.bgImg=keepBg.bgImg;S.settings.bgId=keepBg.bgId;S.settings.bgs=keepBg.bgs;
+  S.settings.apiKey=keepKeys.apiKey;S.settings.geminiKey=keepKeys.geminiKey;
+  if(!Array.isArray(S.settings.themes))S.settings.themes=[];
+  if(!Array.isArray(S.settings.monoPresets))S.settings.monoPresets=[];
+  if(!Array.isArray(S.settings.pinnedFolders))S.settings.pinnedFolders=[];
+  if(!Array.isArray(S.settings.pinnedPlaylists))S.settings.pinnedPlaylists=[];
+  if(!Array.isArray(S.settings.eqGains)||S.settings.eqGains.length!==5)S.settings.eqGains=[0,0,0,0,0];
+  if(S.settings.videoProvider!=='custom')S.settings.videoProvider='youtube';
+  if(S.settings.aiEngine==='local'||S.settings.aiEngine==='offline')S.settings.aiEngine='smart';
+  ui.sort=S.settings.sort||'az';
+  ui.sortRev=!!S.settings.sortRev;
+  if(PERIODS.some(x=>x.k===S.settings.topPeriod))ui.period=S.settings.topPeriod;
+  parts.push('impostazioni');
+ }
+ if(!parts.length){toast('Seleziona almeno una voce da ripristinare');return}
+ if(opts.hist||opts.taste)S.aiComments={};
+ save();
+ applySettings();
+ applyIcon();
+ applyAIName();
+ if(opts.set){eqApply();if(S.settings.bgImg)paintBg()}
+ closeSheet();
+ $('#nav').innerHTML='';delete $('#nav').dataset.k;
+ render(true);
+ renderMini();
+ recalcAllMarquees();
+ toast('Ripristinati: '+parts.join(', '));
 }
 function jump(tab,detail){saveTabState();ui.dir=1;if(tab!==ui.tab){resetView();OPEN.clear()}ui.tab=tab;ui.detail=detail;ui.tabMem[tab]={detail,scroll:0};armBack();render()}
 function renArtSheet(n){
@@ -5299,6 +5536,7 @@ async function pickNativeAudio(folder){
 function pickFiles(dir,folder){if(dir&&capFP()){importTarget=folder||null;pickNativeDir();return}if(!dir&&capFP()){pickNativeAudio(folder);return}importTarget=folder||null;const i=$(dir?'#dirIn':'#fileIn');i.value='';i.click()}
 $('#fileIn').addEventListener('change',e=>{const l=[...e.target.files];e.target.value='';importFiles(l,false)});
 $('#dirIn').addEventListener('change',e=>{const l=[...e.target.files];e.target.value='';importFiles(l,true)});
+$('#bkpIn').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)openBackupFile(f)});
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('mm-files',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function putBlob(id,b){try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(b,String(id));t.oncomplete=res;t.onerror=()=>rej(t.error)});return true}catch(e){return false}}
 async function delBlob(id){try{const d=await idb();d.transaction('f','readwrite').objectStore('f').delete(String(id))}catch(e){}}
@@ -7707,6 +7945,7 @@ document.addEventListener('click',e=>{
  case'theme':S.settings.theme=id;save();applySettings();render(true);break;
  case'defsort':S.settings.sort=id;ui.sort=id;save();render(true);break;
  case'renart':renArtSheet(id);break;
+ case'bkpexp':exportBackup();break;
  case'resethist':if(confirmTap(t,'Tocca ancora')){S.history=[];S.recentPlayed=[];save();render(true);toast('Ascolti azzerati')}break;
  case'clearlib':if(confirmTap(t,'Tocca ancora')){Object.keys(COV).forEach(k=>delete COV[k]);S.songs=[];S.hidden=[];S.folders=[];S.playlists=[];S.history=[];S.recentPlayed=[];P.audio.pause();P.playing=false;P.q=[];P.i=-1;idb().then(d=>d.transaction('f','readwrite').objectStore('f').clear()).catch(()=>{});save();renderMini();render(true);toast('Libreria svuotata')}break;
  case'prof':profSheet();break;
@@ -7788,6 +8027,7 @@ document.addEventListener('input',e=>{if(e.target&&e.target.id==='spd'){setSpeed
 });
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target;
+ if(f.id==='bkpf'){applyBackupRestore({hist:!!($('#bk_hist')&&$('#bk_hist').checked),merge:!!($('#bk_merge')&&$('#bk_merge').checked),taste:!!($('#bk_taste')&&$('#bk_taste').checked),set:!!($('#bk_set')&&$('#bk_set').checked)});return}
  if(f.id==='ytlinkf'){const s=cur(),raw=$('#ytlinkin')?$('#ytlinkin').value.trim():'',vid=parseYtId(raw);if(!vid){toast('Link o ID YouTube non valido');return}if(s){s.ytId=vid;delete s.ytTitle;delete s.ytAuthor;save();YT.pickOpen=false;ytMountVideo(s,vid,getLivePos(s));toast('Video YouTube collegato!')}return}
  if(f.id==='editf'){const s=byId(f.dataset.id),prevAuto=origArtistsOf(s).join(', '),eo=$('#e_orig')?$('#e_orig').value.trim():'';const nt=$('#e_title').value.trim()||s.title,na=$('#e_artist').value.trim()||s.artist;if(nt!==s.title||na!==s.artist){delete s.ytId;delete s.ytTitle;delete s.ytAuthor;YT.cands.delete(String(s.id))}s.title=nt;s.artist=na;{const ea=$('#e_album').value.trim(),pa=$('#e_album').dataset.prev||'';if(ea!==pa){s.album=ea;if(S.settings.albumOnline&&s.webAlbum&&ea!==s.webAlbum)s.webAlbumOff=true;else if(S.settings.albumOnline&&ea===s.webAlbum)delete s.webAlbumOff}}s.year=$('#e_year').value.trim();{const eg=$('#e_genre').value.trim(),pg=$('#e_genre').dataset.prev||'';if(eg!==pg){s.genre=eg;if(eg){s.genreEdited=true;if(s.webGenre&&eg!==cleanRealGenre(s.webGenre))s.webGenreOff=true;else delete s.webGenreOff}else{delete s.genreEdited;s.webGenre='';s.webGenreOff=true}}}s.folder=$('#e_folder').value;if(eo){if(eo!==prevAuto||s.origArtist){s.origArtist=eo;s.origEdited=true;delete s.origOff}}else if(s.origArtist||prevAuto){s.origArtist='';s.origOff=true;s.origEdited=true}s.edited=true;save();closeSheet();render(true);renderMini();if(sheetKind==='player')updatePlayer();toast('Brano aggiornato');if(selMode)exitSel()}
  if(f.id==='newpl'){const n=$('#npname').value.trim();if(!n)return;const p={id:'p'+Date.now(),name:n,songs:[]};S.playlists.push(p);ui.newpl='';ui.detail={t:'pl',id:p.id};armBack();save();render();toast('Playlist creata')}
