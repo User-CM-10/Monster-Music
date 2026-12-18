@@ -4378,7 +4378,7 @@ function vOpzioni(){
  ${acc('ia','Intelligenza artificiale','Motore, nome, commenti, come parla',aiSettings())}
  ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
  ${acc('dati','Dati e privacy','Backup, azzera ascolti, svuota libreria, privacy',`<div class="t">Backup e ripristino</div><p class="sub">Esporta o ripristina cronologia ascolti, profilo (gusti), impostazioni e informazioni offline sui brani (testi, traduzioni, riassunti, curiosità, biografie, metadati). Al ripristino puoi scegliere cosa importare; brani e copertine non vengono toccati.</p><div class="bar"><button class="btn" data-a="bkexp">${ic('down')} Esporta backup</button><label class="btn alt" for="bkIn" tabindex="0">${ic('up')} Ripristina backup</label></div><div class="t secsep">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
- <div class="ffoot">Monster Music · versione 102 · 18 dicembre 2026</div>`;
+ <div class="ffoot">Monster Music · versione 103 · 18 dicembre 2026</div>`;
 }
 function profSheet(){
  const p=S.profile,f=(id,l,v,ph)=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||''}" autocomplete="off"></label>`;
@@ -7051,7 +7051,7 @@ async function showFunFact(s,forceNew){
  if(!forceNew&&FUN_CACHE.has(sid)){renderFunBox(s,FUN_CACHE.get(sid));return}
  if(!forceNew){
  const saved=await getSongInfo(sid);
- if(saved&&saved.fun&&saved.fun.text){FUN_CACHE.set(sid,saved.fun);if(fb.dataset.id===sid)renderFunBox(s,saved.fun);return}
+ if(saved&&saved.fun&&saved.fun.text&&!isUnsureSummaryText(saved.fun.text)){FUN_CACHE.set(sid,saved.fun);if(fb.dataset.id===sid)renderFunBox(s,saved.fun);return}
  }
  fb.innerHTML=`<div class="funbox-card sk"><div class="funbox-head"><small>💡 Cerco una curiosità…</small></div><p class="funbox-txt" style="color:var(--ink2)">Sto preparando un fatto interessante su «${esc(s.title)}» <span class="dots"><span>●</span><span>●</span><span>●</span></span></p></div>`;
  const seen=FUN_SEEN.get(sid)||[];
@@ -7061,7 +7061,7 @@ async function showFunFact(s,forceNew){
  const avoid=seen.length?`\nNon ripetere questi fatti già detti: ${seen.slice(-3).join(' | ')}.`:'';
  const prompt=`${NOWS()} Scrivi UNA curiosità reale, originale o un fatto divertente in italiano (massimo 2-3 frasi, tono vivace) sulla canzone «${ct}» di ${ar}${alb?' (album: '+alb+')':''}${s.year?' ('+s.year+')':''}. Niente introduzioni tipo "Ecco una curiosità" e niente virgolette esterne.${avoid}`;
  const txt=await aiQuickGenerate(prompt);
- if(txt)item={text:txt,src:AIN()+' · IA'};
+ if(txt&&!isUnsureSummaryText(txt))item={text:txt,src:AIN()+' · IA'};
  }
  if(!item&&(!forceNew||!seen.some(x=>x.startsWith('WIKI:')))){
  const w=await fetchSongWikiTrivia(s);
@@ -7169,7 +7169,13 @@ async function summarizeLyricsLocally(s,rawLyr){
  const quotePart=reps.length?` I passaggi centrali del testo richiamano immagini come «${reps[0]}»${reps[1]?` e «${reps[1]}»`:''}.`:'';
  return {text:themePart+quotePart,src:'Analisi del testo'};
 }
-const isGenericSummary=item=>!!(!item||!item.text||item.fallback||item.src==='Analisi del testo'||item.src==='Offline');
+const isUnsureSummaryText=t=>{
+ const s=String(t||'').trim();
+ if(!s||s.length<18)return true;
+ if(/^["«'*\s]*(sconosciut[ao]|unknown|non\s+disponibile|nessun[ao]\s+informazion|n\/?a)\b/i.test(s))return true;
+ return /\b(non conosco|non ho informazioni|non riesco a trovare informazioni|non sono sicuro di conoscere|non dispongo di informazioni|non ho dati|non risulta nel mio|non mi è nota|non è presente nel mio)\b/i.test(s);
+};
+const isGenericSummary=item=>!!(!item||!item.text||item.fallback||item.src==='Analisi del testo'||item.src==='Offline'||item.src==='Non trovata'||isUnsureSummaryText(item.text));
 let aiBatchTail=Promise.resolve();
 async function aiPacedGenerate(prompt,isBatch){
  if(!isBatch)return await aiQuickGenerate(prompt);
@@ -7249,8 +7255,7 @@ async function computeSongSummary(s,allowNetwork,isBatch){
  if(allowNetwork&&navigator.onLine&&aiAvailableForComments()){
   const pNoLyr=`${NOWS()} Spiega in modo chiaro, naturale e coinvolgente in italiano (3-4 frasi) di cosa parla la canzone «${ct}»${unk?'':' di '+ar}${alb?' (album: '+alb+')':''}${s.year?' ('+s.year+')':''}: il significato del testo, i temi principali e l'atmosfera del brano. Niente elenchi puntati, niente titoli e niente introduzioni tipo "Ecco il riassunto". Se non conosci affatto questa canzone con certezza, rispondi ESATTAMENTE con la parola: SCONOSCIUTA`;
   let txt=await aiPacedGenerate(pNoLyr,!!isBatch);
-  const unsure=!txt||/^\s*sconosciut[ao]/i.test(txt)||/(non conosco|non ho informazioni|non riesco a trovare informazioni|non sono sicuro di conoscere)/i.test(txt);
-  if(txt&&!unsure)return {text:txt,src:AIN()+' · IA'};
+  if(txt&&!isUnsureSummaryText(txt))return {text:txt,src:AIN()+' · IA'};
 
   let rawLyr=await getLyr(s.id);
   if(!rawLyr&&!s.lyrWeb){
@@ -7266,7 +7271,7 @@ async function computeSongSummary(s,allowNetwork,isBatch){
   if(cleaned.length>=40){
    const pWithLyr=`${NOWS()} Basandoti su questo estratto di «${ct}»${unk?'':' di '+ar}, descrivi in 2-3 frasi in italiano il significato, il tema e l'atmosfera del brano, senza citare lunghi versi letterali e senza elenchi puntati.\n\nESTRATTO:\n${cleaned.slice(0,1100)}`;
    const txt2=await aiPacedGenerate(pWithLyr,!!isBatch);
-   if(txt2&&!/^\s*sconosciut[ao]/i.test(txt2))return {text:txt2,src:AIN()+' · IA'};
+   if(txt2&&!isUnsureSummaryText(txt2))return {text:txt2,src:AIN()+' · IA'};
   }
  }
 
@@ -7280,6 +7285,9 @@ async function computeSongSummary(s,allowNetwork,isBatch){
  if(cleaned){
   const loc=await summarizeLyricsLocally(s,cleaned);
   if(loc)return Object.assign(loc,{fallback:true});
+ }
+ if(allowNetwork&&navigator.onLine){
+  return {text:`Non ho trovato informazioni affidabili né il testo online per «${s.title}»: potrebbe essere un brano molto recente o di nicchia. Riprova più avanti con «Aggiorna».`,src:'Non trovata',fallback:true};
  }
  return {text:`Descrizione non ancora disponibile per «${s.title}»: collegati a internet e tocca «Aggiorna» per scaricarla.`,src:'Offline',fallback:true};
 }
@@ -7298,11 +7306,16 @@ async function showSongSummary(s,forceNew){
  if(!forceNew){
   const saved=await getSongInfo(sid);
   if(saved&&saved.summary&&saved.summary.text){
-   savedSum=saved.summary;
-   if(!isGenericSummary(savedSum)||!navigator.onLine){
-    SUM_CACHE.set(sid,savedSum);
-    if(sb.dataset.id===sid)renderSumBox(s,savedSum);
-    return;
+   if(isUnsureSummaryText(saved.summary.text)){
+    SUM_CACHE.delete(sid);
+    await saveSongInfo(sid,{summary:null});
+   }else{
+    savedSum=saved.summary;
+    if(!isGenericSummary(savedSum)||!navigator.onLine){
+     SUM_CACHE.set(sid,savedSum);
+     if(sb.dataset.id===sid)renderSumBox(s,savedSum);
+     return;
+    }
    }
   }
  }
@@ -7310,7 +7323,7 @@ async function showSongSummary(s,forceNew){
  const item=await computeSongSummary(s,true,false);
  const best=(isGenericSummary(item)&&savedSum&&!isGenericSummary(savedSum))?savedSum:item;
  SUM_CACHE.set(sid,best);
- if((S.settings.offlineInfo||savedSum)&&best&&best.src!=='Offline'){
+ if((S.settings.offlineInfo||savedSum)&&best&&!isUnsureSummaryText(best.text)&&best.src!=='Offline'&&best.src!=='Non trovata'){
   await saveSongInfo(sid,{summary:best});
   if(S.settings.offlineInfo){s.infoSaved=true;s.autoDone=true;save()}
  }
@@ -7365,8 +7378,9 @@ async function cacheSongOfflineBundle(s,isBatch){
  }
 
  if(isGenericSummary(existing.summary)){
+ if(existing.summary&&isUnsureSummaryText(existing.summary.text)){existing.summary=null;SUM_CACHE.delete(sid);changed=true}
  const sum=await computeSongSummary(s,true,!!isBatch);
- if(sum&&sum.src!=='Offline'&&(!existing.summary||!isGenericSummary(sum))){existing.summary=sum;SUM_CACHE.set(sid,sum);changed=true}
+ if(sum&&!isUnsureSummaryText(sum.text)&&sum.src!=='Offline'&&sum.src!=='Non trovata'&&(!existing.summary||!isGenericSummary(sum))){existing.summary=sum;SUM_CACHE.set(sid,sum);changed=true}
  }
 
  if(!existing.fun||!existing.fun.text){
@@ -7374,7 +7388,7 @@ async function cacheSongOfflineBundle(s,isBatch){
  if(aiAvailableForComments()){
  const ct=songCleanBaseTitle(s)||s.title,ar=origArtistsOf(s)[0]||artistDisplay(s),alb=albumDisplay(s);
  const txt=await aiPacedGenerate(`${NOWS()} Scrivi UNA curiosità reale, originale o un fatto divertente in italiano (massimo 2-3 frasi, tono vivace) sulla canzone «${ct}» di ${ar}${alb?' (album: '+alb+')':''}${s.year?' ('+s.year+')':''}. Niente introduzioni e niente virgolette esterne.`,!!isBatch);
- if(txt)fun={text:txt,src:AIN()+' · IA'};
+ if(txt&&!isUnsureSummaryText(txt))fun={text:txt,src:AIN()+' · IA'};
  }
  if(!fun){
  const w=await fetchSongWikiTrivia(s);
