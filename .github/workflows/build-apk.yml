@@ -1,0 +1,1861 @@
+name: Build Monster Music APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare web assets and Capacitor 6
+        run: |
+          mkdir -p www
+          cp index.html www/
+          for f in manifest.webmanifest sw.js icon-mm-192.png icon-mm-512.png apple-touch-icon-mm.png favicon.ico; do
+            if [ -f "$f" ]; then cp "$f" www/; fi
+          done
+          cat << 'EOF' > package.json
+          {
+            "name": "monster-music",
+            "version": "1.0.9",
+            "private": true,
+            "dependencies": {
+              "@capacitor/core": "6.2.0",
+              "@capacitor/app": "6.0.2"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "6.2.0",
+              "@capacitor/android": "6.2.0"
+            }
+          }
+          EOF
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.monstermusic.app",
+            "appName": "Monster Music",
+            "webDir": "www",
+            "android": {
+              "allowMixedContent": true
+            }
+          }
+          EOF
+          npm install
+          rm -rf android
+          npx cap add android
+
+      - name: Add native Android audio service and plugins
+        run: |
+          PKG_DIR="android/app/src/main/java/com/monstermusic/app"
+          mkdir -p "$PKG_DIR"
+          cat << 'EOF' > "$PKG_DIR/MonsterAudioService.java"
+          package com.monstermusic.app;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.app.Service;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.IntentFilter;
+          import android.content.pm.ServiceInfo;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.media.AudioAttributes;
+          import android.media.AudioFocusRequest;
+          import android.media.AudioManager;
+          import android.media.MediaMetadataRetriever;
+          import android.media.MediaPlayer;
+          import android.media.PlaybackParams;
+          import android.media.audiofx.Equalizer;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Handler;
+          import android.os.IBinder;
+          import android.os.Looper;
+          import android.os.PowerManager;
+          import android.support.v4.media.MediaMetadataCompat;
+          import android.support.v4.media.session.MediaSessionCompat;
+          import android.support.v4.media.session.PlaybackStateCompat;
+          import androidx.core.app.NotificationCompat;
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.Random;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+
+          public class MonsterAudioService extends Service {
+
+              public static final String ACTION_PLAY_QUEUE = "com.monstermusic.app.ACTION_PLAY_QUEUE";
+              public static final String ACTION_PLAY = "com.monstermusic.app.ACTION_PLAY";
+              public static final String ACTION_PAUSE = "com.monstermusic.app.ACTION_PAUSE";
+              public static final String ACTION_TOGGLE = "com.monstermusic.app.ACTION_TOGGLE";
+              public static final String ACTION_NEXT = "com.monstermusic.app.ACTION_NEXT";
+              public static final String ACTION_PREV = "com.monstermusic.app.ACTION_PREV";
+              public static final String ACTION_SEEK = "com.monstermusic.app.ACTION_SEEK";
+              public static final String ACTION_SET_SPEED = "com.monstermusic.app.ACTION_SET_SPEED";
+              public static final String ACTION_SET_MODE = "com.monstermusic.app.ACTION_SET_MODE";
+              public static final String ACTION_SET_EQ = "com.monstermusic.app.ACTION_SET_EQ";
+              public static final String ACTION_KEEP_ALIVE = "com.monstermusic.app.ACTION_KEEP_ALIVE";
+              public static final String ACTION_WEB_STATE = "com.monstermusic.app.ACTION_WEB_STATE";
+              public static final String ACTION_STOP = "com.monstermusic.app.ACTION_STOP";
+
+              private static final String CHANNEL_ID = "monster_music_playback";
+              private static final int NOTIF_ID = 101;
+              private static final int[] EQ_TARGETS = new int[]{60000, 230000, 910000, 3600000, 14000000};
+
+              public static class Track {
+                  public String id;
+                  public String uri;
+                  public String title;
+                  public String artist;
+                  public String album;
+                  public double dur;
+              }
+
+              public interface StateListener {
+                  void onNativeState(boolean active, boolean playing, String id, double pos, double dur, float speed, List<String> pendingListens);
+                  void onMediaAction(String action);
+              }
+
+              public static volatile List<Track> pendingQueue = new ArrayList<>();
+              public static volatile int pendingIndex = 0;
+              public static volatile boolean pendingShuffle = false;
+              public static volatile String pendingRepeat = "off";
+              public static volatile float pendingSpeed = 1.0f;
+              public static volatile double pendingSeekPos = 0;
+              public static volatile boolean pendingEqEnabled = false;
+              public static volatile float[] pendingEqGains = new float[]{0f, 0f, 0f, 0f, 0f};
+
+              public static volatile boolean webPlaying = false;
+              public static volatile String webTitle = "Monster Music";
+              public static volatile String webArtist = "";
+              public static volatile double webDur = 0;
+
+              public static volatile StateListener listener;
+              public static volatile MonsterAudioService instance;
+
+              private final Handler handler = new Handler(Looper.getMainLooper());
+              private final ExecutorService artExecutor = Executors.newSingleThreadExecutor();
+              private final Random random = new Random();
+              private final List<Track> queue = new ArrayList<>();
+              private final List<Integer> backStack = new ArrayList<>();
+              private final List<String> pendingListens = new ArrayList<>();
+
+              private MediaPlayer mediaPlayer;
+              private Equalizer equalizer;
+              private MediaSessionCompat mediaSession;
+              private AudioManager audioManager;
+              private AudioFocusRequest focusRequest;
+              private PowerManager.WakeLock wakeLock;
+
+              private boolean nativeActive = false;
+              private boolean playing = false;
+              private boolean prepared = false;
+              private boolean resumeOnFocusGain = false;
+              private boolean shuffle = false;
+              private String repeat = "off";
+              private float speed = 1.0f;
+              private boolean eqEnabled = false;
+              private float[] eqGains = new float[]{0f, 0f, 0f, 0f, 0f};
+              private int currentIndex = -1;
+              private long heardMs = 0;
+              private long lastPosMs = 0;
+              private boolean countedCurrent = false;
+              private Bitmap currentArt = null;
+              private String currentArtUri = "";
+              private boolean noisyRegistered = false;
+
+              private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+                  @Override
+                  public void onReceive(Context context, Intent intent) {
+                      if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                          if (nativeActive && playing) {
+                              pausePlayback(false);
+                          } else if (!nativeActive && webPlaying) {
+                              emitMediaAction("pause");
+                          }
+                      }
+                  }
+              };
+
+              private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
+                  if (!nativeActive) return;
+                  if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                      if (playing) {
+                          resumeOnFocusGain = true;
+                          pausePlayback(false);
+                      }
+                  } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                      if (mediaPlayer != null && prepared) {
+                          try {
+                              mediaPlayer.setVolume(0.25f, 0.25f);
+                          } catch (Exception ignored) {}
+                      }
+                  } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
+                      if (mediaPlayer != null && prepared) {
+                          try {
+                              mediaPlayer.setVolume(1.0f, 1.0f);
+                          } catch (Exception ignored) {}
+                      }
+                      if (resumeOnFocusGain) {
+                          resumeOnFocusGain = false;
+                          resumePlayback();
+                      }
+                  } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
+                      resumeOnFocusGain = false;
+                      if (playing) {
+                          pausePlayback(false);
+                      }
+                  }
+              };
+
+              private final Runnable tickRunnable = new Runnable() {
+                  @Override
+                  public void run() {
+                      if (nativeActive && playing && mediaPlayer != null && prepared) {
+                          try {
+                              long posMs = Math.max(0, mediaPlayer.getCurrentPosition());
+                              long durMs = Math.max(0, mediaPlayer.getDuration());
+                              long delta = posMs - lastPosMs;
+                              if (delta > 0 && delta < 15000) {
+                                  heardMs += delta;
+                              }
+                              lastPosMs = posMs;
+                              if (!countedCurrent && durMs > 0) {
+                                  if (heardMs >= Math.max(1000L, durMs / 2L) || posMs >= (long) (durMs * 0.65)) {
+                                      recordListenCurrent();
+                                  }
+                              }
+                              updateSessionPlaybackState();
+                              emitState();
+                          } catch (Exception ignored) {}
+                          handler.postDelayed(this, 1000);
+                      }
+                  }
+              };
+
+              @Override
+              public void onCreate() {
+                  super.onCreate();
+                  instance = this;
+                  audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                  PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                  if (pm != null) {
+                      wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MonsterMusic::AudioLock");
+                      wakeLock.setReferenceCounted(false);
+                  }
+                  createNotificationChannel();
+                  initMediaSession();
+                  try {
+                      registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+                      noisyRegistered = true;
+                  } catch (Exception ignored) {}
+                  promoteForeground();
+              }
+
+              private void createNotificationChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Riproduzione Monster Music", NotificationManager.IMPORTANCE_LOW);
+                      ch.setShowBadge(false);
+                      ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (nm != null) nm.createNotificationChannel(ch);
+                  }
+              }
+
+              private void initMediaSession() {
+                  mediaSession = new MediaSessionCompat(this, "MonsterMusicSession");
+                  mediaSession.setCallback(new MediaSessionCompat.Callback() {
+                      @Override
+                      public void onPlay() {
+                          if (nativeActive) resumePlayback();
+                          else emitMediaAction("play");
+                      }
+
+                      @Override
+                      public void onPause() {
+                          if (nativeActive) pausePlayback(false);
+                          else emitMediaAction("pause");
+                      }
+
+                      @Override
+                      public void onSkipToNext() {
+                          if (nativeActive) stepTrack(1, false);
+                          else emitMediaAction("next");
+                      }
+
+                      @Override
+                      public void onSkipToPrevious() {
+                          if (nativeActive) stepTrack(-1, false);
+                          else emitMediaAction("prev");
+                      }
+
+                      @Override
+                      public void onSeekTo(long pos) {
+                          if (nativeActive) seekToSeconds(pos / 1000.0);
+                          else emitMediaAction("seek:" + (pos / 1000.0));
+                      }
+
+                      @Override
+                      public void onStop() {
+                          if (nativeActive) pausePlayback(false);
+                          else emitMediaAction("stop");
+                      }
+                  });
+                  mediaSession.setActive(true);
+              }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  promoteForeground();
+                  if (intent == null || intent.getAction() == null) {
+                      return START_STICKY;
+                  }
+                  String action = intent.getAction();
+                  switch (action) {
+                      case ACTION_PLAY_QUEUE:
+                          synchronized (MonsterAudioService.class) {
+                              queue.clear();
+                              queue.addAll(pendingQueue);
+                              currentIndex = Math.max(0, Math.min(pendingIndex, Math.max(0, queue.size() - 1)));
+                              shuffle = pendingShuffle;
+                              repeat = pendingRepeat != null ? pendingRepeat : "off";
+                              speed = pendingSpeed > 0 ? pendingSpeed : 1.0f;
+                              backStack.clear();
+                          }
+                          nativeActive = true;
+                          startCurrentTrack();
+                          break;
+                      case ACTION_PLAY:
+                          if (nativeActive) resumePlayback();
+                          else emitMediaAction("play");
+                          break;
+                      case ACTION_PAUSE:
+                          if (nativeActive) pausePlayback(false);
+                          else emitMediaAction("pause");
+                          break;
+                      case ACTION_TOGGLE:
+                          if (nativeActive) {
+                              if (playing) pausePlayback(false);
+                              else resumePlayback();
+                          } else {
+                              emitMediaAction("toggle");
+                          }
+                          break;
+                      case ACTION_NEXT:
+                          if (nativeActive) stepTrack(1, false);
+                          else emitMediaAction("next");
+                          break;
+                      case ACTION_PREV:
+                          if (nativeActive) stepTrack(-1, false);
+                          else emitMediaAction("prev");
+                          break;
+                      case ACTION_SEEK:
+                          if (nativeActive) seekToSeconds(pendingSeekPos);
+                          break;
+                      case ACTION_SET_SPEED:
+                          speed = Math.max(0.25f, Math.min(3.0f, pendingSpeed));
+                          if (nativeActive) applyPlaybackSpeed();
+                          emitState();
+                          break;
+                      case ACTION_SET_MODE:
+                          shuffle = pendingShuffle;
+                          repeat = pendingRepeat != null ? pendingRepeat : "off";
+                          backStack.clear();
+                          break;
+                      case ACTION_SET_EQ:
+                          eqEnabled = pendingEqEnabled;
+                          eqGains = pendingEqGains != null ? pendingEqGains.clone() : new float[]{0f, 0f, 0f, 0f, 0f};
+                          applyEqualizer();
+                          break;
+                      case ACTION_KEEP_ALIVE:
+                          if (playing || webPlaying) {
+                              acquireWakeLock();
+                              promoteForeground();
+                          }
+                          break;
+                      case ACTION_WEB_STATE:
+                          if (!nativeActive) {
+                              if (webPlaying) {
+                                  acquireWakeLock();
+                                  mediaSession.setActive(true);
+                              } else {
+                                  releaseWakeLock();
+                              }
+                              updateSessionMetadata(webTitle, webArtist, "", (long) (webDur * 1000), null);
+                              updateSessionPlaybackState();
+                              promoteForeground();
+                          }
+                          break;
+                      case ACTION_STOP:
+                          pausePlayback(true);
+                          stopSelf();
+                          break;
+                  }
+                  return START_STICKY;
+              }
+
+              private Track currentTrack() {
+                  if (currentIndex < 0 || currentIndex >= queue.size()) return null;
+                  return queue.get(currentIndex);
+              }
+
+              private void startCurrentTrack() {
+                  Track t = currentTrack();
+                  if (t == null) {
+                      playing = false;
+                      releaseWakeLock();
+                      emitState();
+                      return;
+                  }
+                  handler.removeCallbacks(tickRunnable);
+                  releasePlayer();
+                  prepared = false;
+                  heardMs = 0;
+                  lastPosMs = 0;
+                  countedCurrent = false;
+                  requestFocus();
+                  acquireWakeLock();
+                  mediaSession.setActive(true);
+                  try {
+                      mediaPlayer = new MediaPlayer();
+                      mediaPlayer.setAudioAttributes(
+                          new AudioAttributes.Builder()
+                              .setUsage(AudioAttributes.USAGE_MEDIA)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                              .build()
+                      );
+                      mediaPlayer.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
+                      mediaPlayer.setDataSource(getApplicationContext(), Uri.parse(t.uri));
+                      mediaPlayer.setOnPreparedListener(mp -> {
+                          prepared = true;
+                          int durMs = mp.getDuration();
+                          if (durMs > 0) t.dur = durMs / 1000.0;
+                          playing = true;
+                          mp.start();
+                          applyPlaybackSpeed();
+                          applyEqualizer();
+                          updateSessionMetadata(t.title, t.artist, t.album, durMs > 0 ? durMs : (long) (t.dur * 1000), currentArt);
+                          updateSessionPlaybackState();
+                          promoteForeground();
+                          loadArtAsync(t);
+                          emitState();
+                          handler.removeCallbacks(tickRunnable);
+                          handler.postDelayed(tickRunnable, 1000);
+                      });
+                      mediaPlayer.setOnCompletionListener(mp -> {
+                          if (!countedCurrent) recordListenCurrent();
+                          stepTrack(1, true);
+                      });
+                      mediaPlayer.setOnErrorListener((mp, what, extra) -> {
+                          playing = false;
+                          prepared = false;
+                          releaseWakeLock();
+                          updateSessionPlaybackState();
+                          promoteForeground();
+                          emitState();
+                          return true;
+                      });
+                      playing = true;
+                      updateSessionMetadata(t.title, t.artist, t.album, (long) (t.dur * 1000), currentArt);
+                      updateSessionPlaybackState();
+                      promoteForeground();
+                      mediaPlayer.prepareAsync();
+                  } catch (Exception e) {
+                      playing = false;
+                      prepared = false;
+                      releaseWakeLock();
+                      updateSessionPlaybackState();
+                      promoteForeground();
+                      emitState();
+                  }
+              }
+
+              private void loadArtAsync(Track t) {
+                  if (t == null || t.uri == null) return;
+                  final String targetUri = t.uri;
+                  if (targetUri.equals(currentArtUri) && currentArt != null) {
+                      updateSessionMetadata(t.title, t.artist, t.album, (long) (t.dur * 1000), currentArt);
+                      promoteForeground();
+                      return;
+                  }
+                  artExecutor.execute(() -> {
+                      Bitmap bmp = null;
+                      MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                      try {
+                          mmr.setDataSource(getApplicationContext(), Uri.parse(targetUri));
+                          byte[] pic = mmr.getEmbeddedPicture();
+                          if (pic != null && pic.length > 0) {
+                              BitmapFactory.Options o = new BitmapFactory.Options();
+                              o.inJustDecodeBounds = true;
+                              BitmapFactory.decodeByteArray(pic, 0, pic.length, o);
+                              int maxDim = Math.max(o.outWidth, o.outHeight);
+                              int sample = 1;
+                              while (maxDim / sample > 512) sample *= 2;
+                              BitmapFactory.Options o2 = new BitmapFactory.Options();
+                              o2.inSampleSize = sample;
+                              bmp = BitmapFactory.decodeByteArray(pic, 0, pic.length, o2);
+                          }
+                      } catch (Exception ignored) {
+                      } finally {
+                          try { mmr.release(); } catch (Exception ignored) {}
+                      }
+                      final Bitmap finalBmp = bmp;
+                      handler.post(() -> {
+                          Track now = currentTrack();
+                          if (now != null && targetUri.equals(now.uri)) {
+                              currentArtUri = targetUri;
+                              currentArt = finalBmp;
+                              updateSessionMetadata(now.title, now.artist, now.album, (long) (now.dur * 1000), currentArt);
+                              promoteForeground();
+                          }
+                      });
+                  });
+              }
+
+              private void resumePlayback() {
+                  if (mediaPlayer == null || !prepared) {
+                      if (currentTrack() != null) startCurrentTrack();
+                      return;
+                  }
+                  requestFocus();
+                  acquireWakeLock();
+                  try {
+                      mediaPlayer.setVolume(1.0f, 1.0f);
+                      mediaPlayer.start();
+                      playing = true;
+                      applyPlaybackSpeed();
+                      applyEqualizer();
+                      lastPosMs = Math.max(0, mediaPlayer.getCurrentPosition());
+                      updateSessionPlaybackState();
+                      promoteForeground();
+                      emitState();
+                      handler.removeCallbacks(tickRunnable);
+                      handler.postDelayed(tickRunnable, 1000);
+                  } catch (Exception e) {
+                      startCurrentTrack();
+                  }
+              }
+
+              private void pausePlayback(boolean abandon) {
+                  handler.removeCallbacks(tickRunnable);
+                  playing = false;
+                  if (mediaPlayer != null && prepared) {
+                      try {
+                          if (mediaPlayer.isPlaying()) mediaPlayer.pause();
+                      } catch (Exception ignored) {}
+                  }
+                  releaseWakeLock();
+                  if (abandon) abandonFocus();
+                  updateSessionPlaybackState();
+                  promoteForeground();
+                  emitState();
+              }
+
+              private void seekToSeconds(double sec) {
+                  if (mediaPlayer == null || !prepared) return;
+                  try {
+                      int durMs = Math.max(0, mediaPlayer.getDuration());
+                      int target = (int) Math.max(0, Math.min(durMs > 0 ? durMs : Long.MAX_VALUE, Math.round(sec * 1000.0)));
+                      mediaPlayer.seekTo(target);
+                      lastPosMs = target;
+                      updateSessionPlaybackState();
+                      emitState();
+                  } catch (Exception ignored) {}
+              }
+
+              private void stepTrack(int delta, boolean auto) {
+                  if (queue.isEmpty()) return;
+                  if (auto && "one".equals(repeat)) {
+                      startCurrentTrack();
+                      return;
+                  }
+                  if (!auto && delta < 0 && mediaPlayer != null && prepared) {
+                      try {
+                          if (mediaPlayer.getCurrentPosition() > 3000) {
+                              seekToSeconds(0);
+                              return;
+                          }
+                      } catch (Exception ignored) {}
+                  }
+                  int n = queue.size();
+                  if (shuffle && n > 1) {
+                      if (delta > 0) {
+                          backStack.add(currentIndex);
+                          if (backStack.size() > 200) backStack.remove(0);
+                          int nextIdx;
+                          do {
+                              nextIdx = random.nextInt(n);
+                          } while (nextIdx == currentIndex);
+                          currentIndex = nextIdx;
+                      } else {
+                          if (!backStack.isEmpty()) {
+                              currentIndex = backStack.remove(backStack.size() - 1);
+                          } else {
+                              int prevIdx;
+                              do {
+                                  prevIdx = random.nextInt(n);
+                              } while (prevIdx == currentIndex);
+                              currentIndex = prevIdx;
+                          }
+                      }
+                  } else {
+                      int ni = currentIndex + delta;
+                      if (auto && "off".equals(repeat) && ni >= n) {
+                          pausePlayback(true);
+                          seekToSeconds(0);
+                          return;
+                      }
+                      currentIndex = (ni % n + n) % n;
+                  }
+                  startCurrentTrack();
+              }
+
+              private void applyPlaybackSpeed() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && mediaPlayer != null && prepared && playing) {
+                      try {
+                          PlaybackParams pp = mediaPlayer.getPlaybackParams();
+                          pp.setSpeed(Math.max(0.25f, Math.min(3.0f, speed)));
+                          mediaPlayer.setPlaybackParams(pp);
+                      } catch (Exception ignored) {}
+                  }
+              }
+
+              private void applyEqualizer() {
+                  if (mediaPlayer == null || !prepared) return;
+                  try {
+                      if (equalizer == null) {
+                          equalizer = new Equalizer(0, mediaPlayer.getAudioSessionId());
+                      }
+                      equalizer.setEnabled(eqEnabled);
+                      if (eqEnabled) {
+                          short numBands = equalizer.getNumberOfBands();
+                          short[] range = equalizer.getBandLevelRange();
+                          short minLv = range[0];
+                          short maxLv = range[1];
+                          for (short b = 0; b < numBands; b++) {
+                              int freq = equalizer.getCenterFreq(b);
+                              int bestIdx = 0;
+                              long bestDiff = Long.MAX_VALUE;
+                              for (int k = 0; k < EQ_TARGETS.length; k++) {
+                                  long diff = Math.abs((long) freq - EQ_TARGETS[k]);
+                                  if (diff < bestDiff) {
+                                      bestDiff = diff;
+                                      bestIdx = k;
+                                  }
+                              }
+                              float gDb = bestIdx < eqGains.length ? eqGains[bestIdx] : 0f;
+                              int mb = Math.round(gDb * 100f);
+                              short clamped = (short) Math.max(minLv, Math.min(maxLv, mb));
+                              equalizer.setBandLevel(b, clamped);
+                          }
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              private void recordListenCurrent() {
+                  Track t = currentTrack();
+                  if (t == null || t.id == null) return;
+                  countedCurrent = true;
+                  synchronized (pendingListens) {
+                      pendingListens.add(t.id);
+                  }
+              }
+
+              private void requestFocus() {
+                  if (audioManager == null) return;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      AudioAttributes attrs = new AudioAttributes.Builder()
+                          .setUsage(AudioAttributes.USAGE_MEDIA)
+                          .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                          .build();
+                      focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                          .setAudioAttributes(attrs)
+                          .setAcceptsDelayedFocusGain(true)
+                          .setOnAudioFocusChangeListener(focusListener)
+                          .build();
+                      audioManager.requestAudioFocus(focusRequest);
+                  } else {
+                      audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                  }
+              }
+
+              private void abandonFocus() {
+                  if (audioManager == null) return;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      if (focusRequest != null) audioManager.abandonAudioFocusRequest(focusRequest);
+                  } else {
+                      audioManager.abandonAudioFocus(focusListener);
+                  }
+              }
+
+              private void acquireWakeLock() {
+                  if (wakeLock != null) {
+                      try {
+                          wakeLock.acquire(4L * 60L * 60L * 1000L);
+                      } catch (Exception ignored) {}
+                  }
+              }
+
+              private void releaseWakeLock() {
+                  if (wakeLock != null && wakeLock.isHeld()) {
+                      try {
+                          wakeLock.release();
+                      } catch (Exception ignored) {}
+                  }
+              }
+
+              private void updateSessionMetadata(String title, String artist, String album, long durMs, Bitmap art) {
+                  if (mediaSession == null) return;
+                  MediaMetadataCompat.Builder b = new MediaMetadataCompat.Builder()
+                      .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title != null ? title : "Monster Music")
+                      .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist != null ? artist : "")
+                      .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album != null ? album : "")
+                      .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, Math.max(0, durMs));
+                  if (art != null) {
+                      b.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
+                  }
+                  mediaSession.setMetadata(b.build());
+              }
+
+              private void updateSessionPlaybackState() {
+                  if (mediaSession == null) return;
+                  boolean isPlayingNow = nativeActive ? playing : webPlaying;
+                  long posMs = 0;
+                  if (nativeActive && mediaPlayer != null && prepared) {
+                      try { posMs = Math.max(0, mediaPlayer.getCurrentPosition()); } catch (Exception ignored) {}
+                  }
+                  long actions = PlaybackStateCompat.ACTION_PLAY
+                      | PlaybackStateCompat.ACTION_PAUSE
+                      | PlaybackStateCompat.ACTION_PLAY_PAUSE
+                      | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
+                      | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+                      | PlaybackStateCompat.ACTION_SEEK_TO
+                      | PlaybackStateCompat.ACTION_STOP;
+                  PlaybackStateCompat state = new PlaybackStateCompat.Builder()
+                      .setActions(actions)
+                      .setState(
+                          isPlayingNow ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED,
+                          posMs,
+                          isPlayingNow ? (nativeActive ? speed : 1.0f) : 0f
+                      )
+                      .build();
+                  mediaSession.setPlaybackState(state);
+              }
+
+              private PendingIntent serviceAction(String action, int reqCode) {
+                  Intent i = new Intent(this, MonsterAudioService.class);
+                  i.setAction(action);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                      flags |= PendingIntent.FLAG_IMMUTABLE;
+                  }
+                  return PendingIntent.getService(this, reqCode, i, flags);
+              }
+
+              private Notification buildNotification() {
+                  Track t = nativeActive ? currentTrack() : null;
+                  String title = t != null ? t.title : (webTitle != null ? webTitle : "Monster Music");
+                  String artist = t != null ? t.artist : (webArtist != null ? webArtist : "");
+                  boolean isPlayingNow = nativeActive ? playing : webPlaying;
+
+                  Intent openIntent = new Intent(this, MainActivity.class);
+                  openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                  int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                      piFlags |= PendingIntent.FLAG_IMMUTABLE;
+                  }
+                  PendingIntent contentPi = PendingIntent.getActivity(this, 10, openIntent, piFlags);
+                  int smallIcon = R.drawable.ic_stat_mm;
+
+                  NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
+                      .setSmallIcon(smallIcon)
+                      .setContentTitle(title != null && !title.isEmpty() ? title : "Monster Music")
+                      .setContentText(artist)
+                      .setContentIntent(contentPi)
+                      .setOngoing(isPlayingNow)
+                      .setOnlyAlertOnce(true)
+                      .setShowWhen(false)
+                      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                      .addAction(android.R.drawable.ic_media_previous, "Precedente", serviceAction(ACTION_PREV, 1))
+                      .addAction(
+                          isPlayingNow ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                          isPlayingNow ? "Pausa" : "Riproduci",
+                          serviceAction(ACTION_TOGGLE, 2)
+                      )
+                      .addAction(android.R.drawable.ic_media_next, "Successivo", serviceAction(ACTION_NEXT, 3))
+                      .setStyle(new androidx.media.app.NotificationCompat.MediaStyle()
+                          .setMediaSession(mediaSession.getSessionToken())
+                          .setShowActionsInCompactView(0, 1, 2));
+
+                  if (nativeActive && currentArt != null) {
+                      b.setLargeIcon(currentArt);
+                  }
+                  return b.build();
+              }
+
+              private void promoteForeground() {
+                  try {
+                      Notification n = buildNotification();
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                      } else {
+                          startForeground(NOTIF_ID, n);
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              public void emitState() {
+                  StateListener l = listener;
+                  if (l == null) return;
+                  Track t = currentTrack();
+                  double pos = 0;
+                  double dur = t != null ? t.dur : 0;
+                  if (mediaPlayer != null && prepared) {
+                      try {
+                          pos = Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0;
+                          int d = mediaPlayer.getDuration();
+                          if (d > 0) dur = d / 1000.0;
+                      } catch (Exception ignored) {}
+                  }
+                  List<String> listensCopy = drainPendingListens();
+                  l.onNativeState(nativeActive, playing, t != null ? t.id : "", pos, dur, speed, listensCopy);
+              }
+
+              public List<String> drainPendingListens() {
+                  synchronized (pendingListens) {
+                      List<String> copy = new ArrayList<>(pendingListens);
+                      pendingListens.clear();
+                      return copy;
+                  }
+              }
+
+              public boolean isNativeActive() { return nativeActive; }
+              public boolean isPlayingNow() { return playing; }
+              public String getCurrentId() { Track t = currentTrack(); return t != null ? t.id : ""; }
+              public double getCurrentPosSec() {
+                  if (mediaPlayer != null && prepared) {
+                      try { return Math.max(0, mediaPlayer.getCurrentPosition()) / 1000.0; } catch (Exception ignored) {}
+                  }
+                  return 0;
+              }
+              public double getCurrentDurSec() {
+                  Track t = currentTrack();
+                  if (mediaPlayer != null && prepared) {
+                      try {
+                          int d = mediaPlayer.getDuration();
+                          if (d > 0) return d / 1000.0;
+                      } catch (Exception ignored) {}
+                  }
+                  return t != null ? t.dur : 0;
+              }
+              public float getCurrentSpeed() { return speed; }
+
+              private void emitMediaAction(String action) {
+                  StateListener l = listener;
+                  if (l != null) l.onMediaAction(action);
+              }
+
+              private void releasePlayer() {
+                  if (equalizer != null) {
+                      try { equalizer.release(); } catch (Exception ignored) {}
+                      equalizer = null;
+                  }
+                  if (mediaPlayer != null) {
+                      try {
+                          if (mediaPlayer.isPlaying()) mediaPlayer.stop();
+                      } catch (Exception ignored) {}
+                      try { mediaPlayer.release(); } catch (Exception ignored) {}
+                      mediaPlayer = null;
+                  }
+              }
+
+              @Override
+              public void onTaskRemoved(Intent rootIntent) {
+                  if (!playing && !webPlaying) {
+                      stopSelf();
+                  }
+                  super.onTaskRemoved(rootIntent);
+              }
+
+              @Override
+              public void onDestroy() {
+                  handler.removeCallbacks(tickRunnable);
+                  releasePlayer();
+                  abandonFocus();
+                  releaseWakeLock();
+                  if (noisyRegistered) {
+                      try { unregisterReceiver(noisyReceiver); } catch (Exception ignored) {}
+                      noisyRegistered = false;
+                  }
+                  if (mediaSession != null) {
+                      try {
+                          mediaSession.setActive(false);
+                          mediaSession.release();
+                      } catch (Exception ignored) {}
+                  }
+                  artExecutor.shutdownNow();
+                  instance = null;
+                  super.onDestroy();
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) {
+                  return null;
+              }
+          }
+          EOF
+          cat << 'EOF' > "$PKG_DIR/FolderPickerPlugin.java"
+          package com.monstermusic.app;
+
+          import android.app.Activity;
+          import android.content.ClipData;
+          import android.content.ContentResolver;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.database.Cursor;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.media.MediaMetadataRetriever;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.DocumentsContract;
+          import android.provider.MediaStore;
+          import android.provider.OpenableColumns;
+          import android.util.Base64;
+          import androidx.activity.result.ActivityResult;
+          import androidx.core.content.ContextCompat;
+          import androidx.documentfile.provider.DocumentFile;
+          import com.getcapacitor.JSArray;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.ByteArrayOutputStream;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.io.OutputStream;
+          import java.nio.charset.StandardCharsets;
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.Locale;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+          import java.util.regex.Matcher;
+          import java.util.regex.Pattern;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          @CapacitorPlugin(name = "FolderPicker")
+          public class FolderPickerPlugin extends Plugin {
+
+              private static final Pattern YEAR_RE = Pattern.compile("(\\d{4})");
+              private final ExecutorService ioExecutor = Executors.newCachedThreadPool();
+              private final ExecutorService metaExecutor = Executors.newFixedThreadPool(4);
+              private volatile String pendingSaveData = "";
+              private volatile String pendingSaveName = "monster-music-backup.json";
+
+              @Override
+              public void load() {
+                  MonsterAudioService.listener = new MonsterAudioService.StateListener() {
+                      @Override
+                      public void onNativeState(boolean active, boolean playing, String id, double pos, double dur, float speed, List<String> pendingListens) {
+                          JSObject ev = new JSObject();
+                          ev.put("active", active);
+                          ev.put("playing", playing);
+                          ev.put("id", id);
+                          ev.put("pos", pos);
+                          ev.put("dur", dur);
+                          ev.put("speed", speed);
+                          if (pendingListens != null && !pendingListens.isEmpty()) {
+                              JSArray arr = new JSArray();
+                              for (String lid : pendingListens) arr.put(lid);
+                              ev.put("pendingListens", arr);
+                          }
+                          notifyListeners("nativeAudio", ev);
+                      }
+
+                      @Override
+                      public void onMediaAction(String action) {
+                          JSObject ev = new JSObject();
+                          ev.put("action", action);
+                          notifyListeners("mediaAction", ev);
+                      }
+                  };
+              }
+
+              private void sendService(String action) {
+                  Intent i = new Intent(getContext(), MonsterAudioService.class);
+                  i.setAction(action);
+                  ContextCompat.startForegroundService(getContext(), i);
+              }
+
+              private boolean isAudioOrLyr(String name, String mime) {
+                  if (mime != null && mime.toLowerCase(Locale.ROOT).startsWith("audio/")) return true;
+                  if (name == null) return false;
+                  String low = name.toLowerCase(Locale.ROOT);
+                  return low.endsWith(".mp3") || low.endsWith(".m4a") || low.endsWith(".mp4")
+                      || low.endsWith(".wav") || low.endsWith(".ogg") || low.endsWith(".oga")
+                      || low.endsWith(".flac") || low.endsWith(".aac") || low.endsWith(".opus")
+                      || low.endsWith(".lrc") || low.endsWith(".txt");
+              }
+
+              private String queryDisplayName(ContentResolver cr, Uri uri, String fallback) {
+                  try (Cursor c = cr.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                      if (c != null && c.moveToFirst()) {
+                          String n = c.getString(0);
+                          if (n != null && !n.isEmpty()) return n;
+                      }
+                  } catch (Exception ignored) {}
+                  return fallback;
+              }
+
+              private long queryFileSize(ContentResolver cr, Uri uri) {
+                  try (Cursor c = cr.query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                      if (c != null && c.moveToFirst()) {
+                          return c.getLong(0);
+                      }
+                  } catch (Exception ignored) {}
+                  return 0;
+              }
+
+              private void walkTreeFast(ContentResolver cr, Uri treeUri, String docId, String prefix, JSArray out) {
+                  Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId);
+                  String[] proj = new String[]{
+                      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                      DocumentsContract.Document.COLUMN_MIME_TYPE,
+                      DocumentsContract.Document.COLUMN_SIZE
+                  };
+                  List<String[]> subDirs = new ArrayList<>();
+                  try (Cursor c = cr.query(childrenUri, proj, null, null, null)) {
+                      if (c == null) return;
+                      while (c.moveToNext()) {
+                          String cid = c.getString(0);
+                          String name = c.getString(1);
+                          String mime = c.getString(2);
+                          long size = c.isNull(3) ? 0 : c.getLong(3);
+                          if (cid == null || name == null || name.startsWith(".")) continue;
+                          String rel = prefix + "/" + name;
+                          if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                              subDirs.add(new String[]{cid, rel});
+                          } else if (isAudioOrLyr(name, mime)) {
+                              Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cid);
+                              JSObject item = new JSObject();
+                              item.put("name", name);
+                              item.put("rel", rel);
+                              item.put("type", mime != null ? mime : "");
+                              item.put("size", size);
+                              item.put("uri", fileUri.toString());
+                              out.put(item);
+                          }
+                      }
+                  } catch (Exception ignored) {}
+                  for (String[] sub : subDirs) {
+                      walkTreeFast(cr, treeUri, sub[0], sub[1], out);
+                  }
+              }
+
+              @PluginMethod
+              public void pickDirectory(PluginCall call) {
+                  Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                  intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                  startActivityForResult(call, intent, "onPickDirectory");
+              }
+
+              @ActivityCallback
+              private void onPickDirectory(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+                      JSObject ret = new JSObject();
+                      ret.put("cancelled", true);
+                      call.resolve(ret);
+                      return;
+                  }
+                  Uri treeUri = result.getData().getData();
+                  ContentResolver cr = getContext().getContentResolver();
+                  try {
+                      cr.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                  } catch (Exception ignored) {}
+                  ioExecutor.execute(() -> {
+                      try {
+                          String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                          Uri rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId);
+                          String rootName = queryDisplayName(cr, rootDocUri, null);
+                          if (rootName == null || rootName.isEmpty()) {
+                              DocumentFile df = DocumentFile.fromTreeUri(getContext(), treeUri);
+                              rootName = (df != null && df.getName() != null && !df.getName().isEmpty()) ? df.getName() : "Musica";
+                          }
+                          JSArray files = new JSArray();
+                          walkTreeFast(cr, treeUri, rootDocId, rootName, files);
+                          JSObject ret = new JSObject();
+                          ret.put("files", files);
+                          call.resolve(ret);
+                      } catch (Exception e) {
+                          call.reject("Errore scansione cartella: " + e.getMessage());
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void pickAudioFiles(PluginCall call) {
+                  Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                  intent.addCategory(Intent.CATEGORY_OPENABLE);
+                  intent.setType("audio/*");
+                  intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                  intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                  startActivityForResult(call, intent, "onPickAudioFiles");
+              }
+
+              @ActivityCallback
+              private void onPickAudioFiles(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                      JSObject ret = new JSObject();
+                      ret.put("cancelled", true);
+                      call.resolve(ret);
+                      return;
+                  }
+                  Intent data = result.getData();
+                  ContentResolver cr = getContext().getContentResolver();
+                  List<Uri> uris = new ArrayList<>();
+                  ClipData clip = data.getClipData();
+                  if (clip != null) {
+                      for (int i = 0; i < clip.getItemCount(); i++) {
+                          Uri u = clip.getItemAt(i).getUri();
+                          if (u != null) uris.add(u);
+                      }
+                  } else if (data.getData() != null) {
+                      uris.add(data.getData());
+                  }
+                  ioExecutor.execute(() -> {
+                      JSArray files = new JSArray();
+                      for (Uri u : uris) {
+                          try {
+                              cr.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                          } catch (Exception ignored) {}
+                          String name = queryDisplayName(cr, u, "brano.mp3");
+                          String mime = cr.getType(u);
+                          long size = queryFileSize(cr, u);
+                          JSObject item = new JSObject();
+                          item.put("name", name);
+                          item.put("type", mime != null ? mime : "audio/mpeg");
+                          item.put("size", size);
+                          item.put("uri", u.toString());
+                          files.put(item);
+                      }
+                      JSObject ret = new JSObject();
+                      ret.put("files", files);
+                      call.resolve(ret);
+                  });
+              }
+
+              @PluginMethod
+              public void readFileBase64(PluginCall call) {
+                  String uriStr = call.getString("uri", "");
+                  if (uriStr == null || uriStr.isEmpty()) {
+                      call.reject("URI mancante");
+                      return;
+                  }
+                  ioExecutor.execute(() -> {
+                      try (InputStream is = getContext().getContentResolver().openInputStream(Uri.parse(uriStr))) {
+                          if (is == null) {
+                              call.reject("Stream non disponibile");
+                              return;
+                          }
+                          ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                          byte[] buf = new byte[16384];
+                          int n;
+                          while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+                          JSObject ret = new JSObject();
+                          ret.put("data", Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP));
+                          call.resolve(ret);
+                      } catch (Exception e) {
+                          call.reject("Errore lettura file: " + e.getMessage());
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void readMetadata(PluginCall call) {
+                  String uriStr = call.getString("uri", "");
+                  if (uriStr == null || uriStr.isEmpty()) {
+                      call.reject("URI mancante");
+                      return;
+                  }
+                  metaExecutor.execute(() -> {
+                      MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                      JSObject ret = new JSObject();
+                      try {
+                          mmr.setDataSource(getContext(), Uri.parse(uriStr));
+                          String title = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+                          String artist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                          String albumArtist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST);
+                          String album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
+                          String year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR);
+                          if (year == null || year.trim().isEmpty()) {
+                              year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE);
+                          }
+                          if (year != null) {
+                              Matcher m = YEAR_RE.matcher(year);
+                              year = m.find() ? m.group(1) : "";
+                          }
+                          String genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE);
+                          String durStr = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                          double dur = 0;
+                          if (durStr != null) {
+                              try { dur = Long.parseLong(durStr) / 1000.0; } catch (Exception ignored) {}
+                          }
+                          if (title != null && !title.trim().isEmpty()) ret.put("title", title.trim());
+                          if (artist != null && !artist.trim().isEmpty()) ret.put("artist", artist.trim());
+                          if (albumArtist != null && !albumArtist.trim().isEmpty()) ret.put("albumArtist", albumArtist.trim());
+                          if (album != null && !album.trim().isEmpty()) ret.put("album", album.trim());
+                          if (year != null && !year.isEmpty()) ret.put("year", year);
+                          if (genre != null && !genre.trim().isEmpty()) ret.put("genre", genre.trim());
+                          if (dur > 0) ret.put("dur", dur);
+
+                          byte[] pic = mmr.getEmbeddedPicture();
+                          if (pic != null && pic.length > 0) {
+                              BitmapFactory.Options o = new BitmapFactory.Options();
+                              o.inJustDecodeBounds = true;
+                              BitmapFactory.decodeByteArray(pic, 0, pic.length, o);
+                              int maxDim = Math.max(o.outWidth, o.outHeight);
+                              int sample = 1;
+                              while (maxDim / sample > 360) sample *= 2;
+                              BitmapFactory.Options o2 = new BitmapFactory.Options();
+                              o2.inSampleSize = sample;
+                              Bitmap bmp = BitmapFactory.decodeByteArray(pic, 0, pic.length, o2);
+                              if (bmp != null) {
+                                  int bw = bmp.getWidth(), bh = bmp.getHeight();
+                                  int mx = Math.max(bw, bh);
+                                  if (mx > 320) {
+                                      float sc = 320f / mx;
+                                      Bitmap scaled = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bw * sc)), Math.max(1, Math.round(bh * sc)), true);
+                                      if (scaled != bmp) bmp.recycle();
+                                      bmp = scaled;
+                                  }
+                                  ByteArrayOutputStream out = new ByteArrayOutputStream();
+                                  bmp.compress(Bitmap.CompressFormat.JPEG, 82, out);
+                                  bmp.recycle();
+                                  ret.put("coverBase64", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+                              }
+                          }
+                          call.resolve(ret);
+                      } catch (Exception e) {
+                          call.resolve(ret);
+                      } finally {
+                          try { mmr.release(); } catch (Exception ignored) {}
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void saveFile(PluginCall call) {
+                  String name = call.getString("name", "monster-music-backup.json");
+                  String mime = call.getString("mime", "application/json");
+                  String data = call.getString("data");
+                  String dirUriStr = call.getString("dirUri", "");
+                  if (data == null || data.isEmpty()) {
+                      call.reject("Dati vuoti");
+                      return;
+                  }
+                  ioExecutor.execute(() -> {
+                      try {
+                          byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+                          if (dirUriStr != null && !dirUriStr.isEmpty()) {
+                              Uri treeUri = Uri.parse(dirUriStr);
+                              DocumentFile dir = DocumentFile.fromTreeUri(getContext(), treeUri);
+                              if (dir != null && dir.canWrite()) {
+                                  DocumentFile old = dir.findFile(name);
+                                  if (old != null) old.delete();
+                                  DocumentFile created = dir.createFile(mime, name);
+                                  if (created != null) {
+                                      try (OutputStream os = getContext().getContentResolver().openOutputStream(created.getUri())) {
+                                          if (os != null) {
+                                              os.write(bytes);
+                                              os.flush();
+                                          }
+                                      }
+                                      JSObject ret = new JSObject();
+                                      ret.put("saved", true);
+                                      ret.put("path", (dir.getName() != null ? dir.getName() : "Cartella") + "/" + name);
+                                      call.resolve(ret);
+                                      return;
+                                  }
+                              }
+                          }
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                              ContentValues cv = new ContentValues();
+                              cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                              cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+                              cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                              cv.put(MediaStore.Downloads.IS_PENDING, 1);
+                              Uri uri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                              if (uri == null) {
+                                  call.reject("Impossibile creare il file in Download");
+                                  return;
+                              }
+                              try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) {
+                                  if (os == null) {
+                                      call.reject("Stream non disponibile");
+                                      return;
+                                  }
+                                  os.write(bytes);
+                                  os.flush();
+                              }
+                              cv.clear();
+                              cv.put(MediaStore.Downloads.IS_PENDING, 0);
+                              getContext().getContentResolver().update(uri, cv, null, null);
+                              JSObject ret = new JSObject();
+                              ret.put("saved", true);
+                              ret.put("path", "Download/" + name);
+                              call.resolve(ret);
+                          } else {
+                              File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                              if (!dir.exists()) dir.mkdirs();
+                              File out = new File(dir, name);
+                              try (FileOutputStream fos = new FileOutputStream(out)) {
+                                  fos.write(bytes);
+                                  fos.flush();
+                              }
+                              JSObject ret = new JSObject();
+                              ret.put("saved", true);
+                              ret.put("path", "Download/" + name);
+                              call.resolve(ret);
+                          }
+                      } catch (Exception e) {
+                          call.reject("Errore salvataggio: " + e.getMessage());
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void pickBackupDir(PluginCall call) {
+                  Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                  intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                      | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                      | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                  startActivityForResult(call, intent, "onPickBackupDir");
+              }
+
+              @ActivityCallback
+              private void onPickBackupDir(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+                      JSObject ret = new JSObject();
+                      ret.put("cancelled", true);
+                      call.resolve(ret);
+                      return;
+                  }
+                  Uri uri = result.getData().getData();
+                  try {
+                      int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                      getContext().getContentResolver().takePersistableUriPermission(uri, flags);
+                  } catch (Exception ignored) {}
+                  DocumentFile dir = DocumentFile.fromTreeUri(getContext(), uri);
+                  JSObject ret = new JSObject();
+                  ret.put("uri", uri.toString());
+                  ret.put("label", dir != null && dir.getName() != null ? dir.getName() : "Cartella personalizzata");
+                  call.resolve(ret);
+              }
+
+              @PluginMethod
+              public void saveFileAs(PluginCall call) {
+                  pendingSaveName = call.getString("name", "monster-music-backup.json");
+                  pendingSaveData = call.getString("data", "");
+                  String mime = call.getString("mime", "application/json");
+                  Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                  intent.addCategory(Intent.CATEGORY_OPENABLE);
+                  intent.setType(mime);
+                  intent.putExtra(Intent.EXTRA_TITLE, pendingSaveName);
+                  startActivityForResult(call, intent, "onSaveFileAs");
+              }
+
+              @ActivityCallback
+              private void onSaveFileAs(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+                      JSObject ret = new JSObject();
+                      ret.put("cancelled", true);
+                      call.resolve(ret);
+                      return;
+                  }
+                  Uri uri = result.getData().getData();
+                  String dataStr = (pendingSaveData != null && !pendingSaveData.isEmpty()) ? pendingSaveData : call.getString("data", "");
+                  String fname = (pendingSaveName != null && !pendingSaveName.isEmpty()) ? pendingSaveName : call.getString("name", "backup.json");
+                  pendingSaveData = "";
+                  ioExecutor.execute(() -> {
+                      try {
+                          byte[] bytes = Base64.decode(dataStr, Base64.DEFAULT);
+                          try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) {
+                              if (os == null) {
+                                  call.reject("Stream non disponibile");
+                                  return;
+                              }
+                              os.write(bytes);
+                              os.flush();
+                          }
+                          JSObject ret = new JSObject();
+                          ret.put("saved", true);
+                          ret.put("path", fname);
+                          call.resolve(ret);
+                      } catch (Exception e) {
+                          call.reject("Errore salvataggio: " + e.getMessage());
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void pickBackupFile(PluginCall call) {
+                  Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                  intent.addCategory(Intent.CATEGORY_OPENABLE);
+                  intent.setType("*/*");
+                  intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
+                  startActivityForResult(call, intent, "onPickBackupFile");
+              }
+
+              @ActivityCallback
+              private void onPickBackupFile(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+                      JSObject ret = new JSObject();
+                      ret.put("cancelled", true);
+                      call.resolve(ret);
+                      return;
+                  }
+                  Uri uri = result.getData().getData();
+                  ioExecutor.execute(() -> {
+                      try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
+                          if (is == null) {
+                              call.reject("Stream non disponibile");
+                              return;
+                          }
+                          ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                          byte[] buf = new byte[16384];
+                          int n;
+                          while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+                          JSObject ret = new JSObject();
+                          ret.put("text", new String(bos.toByteArray(), StandardCharsets.UTF_8));
+                          call.resolve(ret);
+                      } catch (Exception e) {
+                          call.reject("Errore lettura backup: " + e.getMessage());
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void nativePlayQueue(PluginCall call) {
+                  JSONArray qArr = call.getArray("queue");
+                  if (qArr == null || qArr.length() == 0) {
+                      call.reject("Coda vuota");
+                      return;
+                  }
+                  List<MonsterAudioService.Track> list = new ArrayList<>();
+                  for (int i = 0; i < qArr.length(); i++) {
+                      JSONObject o = qArr.optJSONObject(i);
+                      if (o == null) continue;
+                      MonsterAudioService.Track t = new MonsterAudioService.Track();
+                      t.id = o.optString("id", "");
+                      t.uri = o.optString("uri", "");
+                      t.title = o.optString("title", "Senza titolo");
+                      t.artist = o.optString("artist", "");
+                      t.album = o.optString("album", "");
+                      t.dur = o.optDouble("dur", 0);
+                      if (!t.uri.isEmpty()) list.add(t);
+                  }
+                  if (list.isEmpty()) {
+                      call.reject("Nessun brano valido");
+                      return;
+                  }
+                  synchronized (MonsterAudioService.class) {
+                      MonsterAudioService.pendingQueue = list;
+                      MonsterAudioService.pendingIndex = call.getInt("index", 0);
+                      MonsterAudioService.pendingShuffle = call.getBoolean("shuffle", false);
+                      MonsterAudioService.pendingRepeat = call.getString("repeat", "off");
+                      MonsterAudioService.pendingSpeed = call.getFloat("speed", 1.0f);
+                  }
+                  sendService(MonsterAudioService.ACTION_PLAY_QUEUE);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativePlay(PluginCall call) {
+                  sendService(MonsterAudioService.ACTION_PLAY);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativePause(PluginCall call) {
+                  sendService(MonsterAudioService.ACTION_PAUSE);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeToggle(PluginCall call) {
+                  sendService(MonsterAudioService.ACTION_TOGGLE);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeNext(PluginCall call) {
+                  sendService(MonsterAudioService.ACTION_NEXT);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativePrev(PluginCall call) {
+                  sendService(MonsterAudioService.ACTION_PREV);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeSeek(PluginCall call) {
+                  MonsterAudioService.pendingSeekPos = call.getDouble("pos", 0.0);
+                  sendService(MonsterAudioService.ACTION_SEEK);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeSetSpeed(PluginCall call) {
+                  MonsterAudioService.pendingSpeed = call.getFloat("speed", 1.0f);
+                  sendService(MonsterAudioService.ACTION_SET_SPEED);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeSetMode(PluginCall call) {
+                  MonsterAudioService.pendingShuffle = call.getBoolean("shuffle", false);
+                  MonsterAudioService.pendingRepeat = call.getString("repeat", "off");
+                  sendService(MonsterAudioService.ACTION_SET_MODE);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeSetEq(PluginCall call) {
+                  MonsterAudioService.pendingEqEnabled = call.getBoolean("enabled", false);
+                  JSONArray gArr = call.getArray("gains");
+                  float[] g = new float[]{0f, 0f, 0f, 0f, 0f};
+                  if (gArr != null) {
+                      for (int i = 0; i < Math.min(5, gArr.length()); i++) {
+                          g[i] = (float) gArr.optDouble(i, 0.0);
+                      }
+                  }
+                  MonsterAudioService.pendingEqGains = g;
+                  sendService(MonsterAudioService.ACTION_SET_EQ);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeKeepAlive(PluginCall call) {
+                  sendService(MonsterAudioService.ACTION_KEEP_ALIVE);
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void nativeGetState(PluginCall call) {
+                  MonsterAudioService svc = MonsterAudioService.instance;
+                  JSObject ret = new JSObject();
+                  if (svc == null) {
+                      ret.put("active", false);
+                      call.resolve(ret);
+                      return;
+                  }
+                  ret.put("active", svc.isNativeActive());
+                  ret.put("playing", svc.isPlayingNow());
+                  ret.put("id", svc.getCurrentId());
+                  ret.put("pos", svc.getCurrentPosSec());
+                  ret.put("dur", svc.getCurrentDurSec());
+                  ret.put("speed", svc.getCurrentSpeed());
+                  List<String> listens = svc.drainPendingListens();
+                  if (!listens.isEmpty()) {
+                      JSArray arr = new JSArray();
+                      for (String lid : listens) arr.put(lid);
+                      ret.put("pendingListens", arr);
+                  }
+                  call.resolve(ret);
+              }
+
+              @PluginMethod
+              public void setPlaybackState(PluginCall call) {
+                  MonsterAudioService.webPlaying = call.getBoolean("playing", false);
+                  MonsterAudioService.webTitle = call.getString("title", "Monster Music");
+                  MonsterAudioService.webArtist = call.getString("artist", "");
+                  MonsterAudioService.webDur = call.getDouble("dur", 0.0);
+                  if (MonsterAudioService.webPlaying || MonsterAudioService.instance != null) {
+                      sendService(MonsterAudioService.ACTION_WEB_STATE);
+                  }
+                  call.resolve();
+              }
+          }
+          EOF
+          cat << 'EOF' > "$PKG_DIR/MainActivity.java"
+          package com.monstermusic.app;
+
+          import android.Manifest;
+          import android.content.pm.PackageManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(FolderPickerPlugin.class);
+                  super.onCreate(savedInstanceState);
+                  if (Build.VERSION.SDK_INT >= 33) {
+                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                          ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 901);
+                      }
+                  }
+              }
+          }
+          EOF
+          python3 - << 'EOF'
+          import os, re, shutil
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              m = f.read()
+
+          perms = [
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.WAKE_LOCK",
+          ]
+          perm_lines = []
+          for p in perms:
+              if p not in m:
+                  perm_lines.append(f'    <uses-permission android:name="{p}" />')
+          if perm_lines:
+              m = m.replace("<application", "\n".join(perm_lines) + "\n    <application", 1)
+
+          svc_xml = '        <service android:name=".MonsterAudioService" android:enabled="true" android:exported="false" android:foregroundServiceType="mediaPlayback" />'
+          if "MonsterAudioService" not in m:
+              m = m.replace("</application>", svc_xml + "\n    </application>", 1)
+
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(m)
+
+          gradle_path = "android/app/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              g = f.read()
+
+          deps = [
+              'implementation "androidx.documentfile:documentfile:1.0.1"',
+              'implementation "androidx.media:media:1.7.0"',
+          ]
+          to_add = [d for d in deps if d.split(":")[1] not in g]
+          if to_add:
+              g = re.sub(r'(dependencies\s*\{)', r'\1\n    ' + "\n    ".join(to_add), g, count=1)
+
+          with open(gradle_path, "w", encoding="utf-8") as f:
+              f.write(g)
+
+          res_dir = "android/app/src/main/res"
+          os.makedirs(os.path.join(res_dir, "values"), exist_ok=True)
+          os.makedirs(os.path.join(res_dir, "drawable"), exist_ok=True)
+          os.makedirs(os.path.join(res_dir, "drawable-v26"), exist_ok=True)
+          os.makedirs(os.path.join(res_dir, "mipmap-anydpi-v26"), exist_ok=True)
+
+          for old_fg in [
+              os.path.join(res_dir, "drawable-v24", "ic_launcher_foreground.xml"),
+              os.path.join(res_dir, "drawable", "ic_launcher_foreground.xml"),
+              os.path.join(res_dir, "drawable", "ic_launcher_background.xml"),
+          ]:
+              if os.path.isfile(old_fg):
+                  os.remove(old_fg)
+
+          bg_xml = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B0506</color>\n</resources>\n'
+          with open(os.path.join(res_dir, "values", "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+              f.write(bg_xml)
+
+          stat_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="100"
+              android:viewportHeight="100">
+              <group android:translateX="6" android:translateY="6" android:scaleX="0.88" android:scaleY="0.88">
+                  <path
+                      android:pathData="M6,80 L6,22 L25,56 L44,22 L44,80"
+                      android:strokeColor="#FFFFFF"
+                      android:strokeWidth="12"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round" />
+                  <path
+                      android:pathData="M56,80 L56,22 L75,56 L94,22 L94,80"
+                      android:strokeColor="#FFFFFF"
+                      android:strokeWidth="12"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round" />
+              </group>
+          </vector>
+          '''
+          with open(os.path.join(res_dir, "drawable", "ic_stat_mm.xml"), "w", encoding="utf-8") as f:
+              f.write(stat_xml.strip() + "\n")
+
+          mono_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <group android:translateX="26" android:translateY="26" android:scaleX="0.56" android:scaleY="0.56">
+                  <path
+                      android:pathData="M6,80 L6,22 L25,56 L44,22 L44,80"
+                      android:strokeColor="#FFFFFF"
+                      android:strokeWidth="11"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round" />
+                  <path
+                      android:pathData="M56,80 L56,22 L75,56 L94,22 L94,80"
+                      android:strokeColor="#FFFFFF"
+                      android:strokeWidth="11"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round" />
+              </group>
+          </vector>
+          '''
+          with open(os.path.join(res_dir, "drawable", "ic_launcher_monochrome.xml"), "w", encoding="utf-8") as f:
+              f.write(mono_xml.strip() + "\n")
+
+          fg_base_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <group android:translateX="26" android:translateY="26" android:scaleX="0.56" android:scaleY="0.56">
+                  <path
+                      android:pathData="M6,80 L6,22 L25,56 L44,22 L44,80"
+                      android:strokeColor="#FF3B30"
+                      android:strokeWidth="11"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round" />
+                  <path
+                      android:pathData="M56,80 L56,22 L75,56 L94,22 L94,80"
+                      android:strokeColor="#FF3B30"
+                      android:strokeWidth="11"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round" />
+              </group>
+          </vector>
+          '''
+          with open(os.path.join(res_dir, "drawable", "ic_launcher_foreground.xml"), "w", encoding="utf-8") as f:
+              f.write(fg_base_xml.strip() + "\n")
+
+          fg_v26_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <group android:translateX="26" android:translateY="26" android:scaleX="0.56" android:scaleY="0.56">
+                  <path
+                      android:pathData="M6,80 L6,22 L25,56 L44,22 L44,80"
+                      android:strokeWidth="11"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round">
+                      <aapt:attr name="android:strokeColor">
+                          <gradient
+                              android:type="linear"
+                              android:startX="25"
+                              android:startY="22"
+                              android:endX="25"
+                              android:endY="80"
+                              android:startColor="#FFFF8A00"
+                              android:endColor="#FFE11D2A" />
+                      </aapt:attr>
+                  </path>
+                  <path
+                      android:pathData="M56,80 L56,22 L75,56 L94,22 L94,80"
+                      android:strokeWidth="11"
+                      android:strokeLineCap="round"
+                      android:strokeLineJoin="round">
+                      <aapt:attr name="android:strokeColor">
+                          <gradient
+                              android:type="linear"
+                              android:startX="75"
+                              android:startY="22"
+                              android:endX="75"
+                              android:endY="80"
+                              android:startColor="#FFFF8A00"
+                              android:endColor="#FFE11D2A" />
+                      </aapt:attr>
+                  </path>
+              </group>
+          </vector>
+          '''
+          with open(os.path.join(res_dir, "drawable-v26", "ic_launcher_foreground.xml"), "w", encoding="utf-8") as f:
+              f.write(fg_v26_xml.strip() + "\n")
+
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+              <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+          </adaptive-icon>
+          '''
+          for ad_name in ["ic_launcher.xml", "ic_launcher_round.xml"]:
+              with open(os.path.join(res_dir, "mipmap-anydpi-v26", ad_name), "w", encoding="utf-8") as f:
+                  f.write(adaptive_xml.strip() + "\n")
+
+          icon_src = None
+          for cand in ["icon-mm-512.png", "apple-touch-icon-mm.png", "icon-mm-192.png"]:
+              if os.path.isfile(cand):
+                  icon_src = cand
+                  break
+          for d in os.listdir(res_dir):
+              if d.startswith("mipmap-") and d != "mipmap-anydpi-v26":
+                  full = os.path.join(res_dir, d)
+                  if os.path.isdir(full):
+                      old_png_fg = os.path.join(full, "ic_launcher_foreground.png")
+                      if os.path.isfile(old_png_fg):
+                          os.remove(old_png_fg)
+                      if icon_src:
+                          for target in ["ic_launcher.png", "ic_launcher_round.png"]:
+                              shutil.copy2(icon_src, os.path.join(full, target))
+          EOF
+
+      - name: Sync Capacitor and build APK
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../Monster-Music.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Monster-Music-APK
+          path: Monster-Music.apk
+          if-no-files-found: error
