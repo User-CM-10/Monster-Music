@@ -837,12 +837,6 @@ html.float-shadow #drawer.open{box-shadow:calc(-1 * var(--sh-y,7px)) 0 var(--sh-
 .pyt-ctrl-btns .yt-big.is-playing{border-radius:14px}
 .pyt-ctrl-btns .yt-big:active{transform:scale(.92)}
 .pyt-ctrl-btns .yt-big .ic{width:22px;height:22px}
-.edit-scope{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:16px;background:color-mix(in srgb,var(--violet) 10%,var(--card));border:1.5px solid color-mix(in srgb,var(--violet) 35%,var(--bd))}
-.edit-scope .t{font-size:15.5px;font-weight:700}
-.edit-scope-opt{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px;padding:7px 8px;border-radius:12px;cursor:pointer;color:var(--ink)!important}
-.edit-scope-opt input{width:20px!important;height:20px!important;margin:2px 0 0;flex:none;accent-color:var(--violet)}
-.edit-scope-opt b{display:block;font-size:15.5px;color:var(--ink)}
-.edit-scope-opt small{display:block;font-size:13.5px;color:var(--ink2);line-height:1.3}
 
 .btn.bad.sure{animation:surePulse .45s cubic-bezier(.34,1.56,.64,1);outline:2.5px solid var(--coral);outline-offset:2px}
 @keyframes surePulse{0%{transform:scale(.94)}55%{transform:scale(1.05)}100%{transform:scale(1)}}
@@ -2838,7 +2832,7 @@ async function reconcileBackupForSongs(songsList){
    if(ed.genreEdited)s.genreEdited=true;
    if(ed.webAlbumOff)s.webAlbumOff=true;
    if(ed.webGenreOff)s.webGenreOff=true;
-   s.edited=true;s.editScope='app';
+   s.edited=true;delete s.editScope;
    delete S.backupEdits[oldId];
   }
   delete bkIdx[oldId];
@@ -3050,7 +3044,7 @@ async function exportBackup(){
     if(s[mk]!==undefined&&s[mk]!==null&&s[mk]!=='')m[mk]=s[mk];
    }
    if(Object.keys(m).length){songMeta[k]=m;addRef(k)}
-   if(s.edited&&s.editScope!=='device'){
+   if(s.edited){
     editedSongs[k]={title:s.title||'',artist:s.artist||'',album:s.album||'',year:s.year||'',genre:s.genre||'',origArtist:s.origArtist||'',origOff:!!s.origOff,origEdited:!!s.origEdited,genreEdited:!!s.genreEdited,webAlbumOff:!!s.webAlbumOff,webGenreOff:!!s.webGenreOff};
     addRef(k);
    }
@@ -3288,7 +3282,7 @@ async function applyBackupSelection(){
      if(ed.genreEdited)s.genreEdited=true;
      if(ed.webAlbumOff)s.webAlbumOff=true;
      if(ed.webGenreOff)s.webGenreOff=true;
-     s.edited=true;s.editScope='app';
+     s.edited=true;delete s.editScope;
      edCount++;
     }else{
      rememberUnresolved(sid);
@@ -5026,8 +5020,8 @@ function vOpzioni(){
  <div class="set-sec">Assistente e account</div>
  ${acc('ia','Intelligenza artificiale','Motore, nome, commenti, come parla',aiSettings())}
  ${acc('profilo','Profilo','Nome, età, gusti',`${setRow('Il tuo profilo',pn?esc(pn)+(S.profile.age?' · '+esc(S.profile.age)+' anni':''):'Non ancora creato','<button class="btn alt" data-a="prof">'+(pn?'Modifica':'Crea')+'</button>')}${setRow('Condividi il profilo con '+AIN(),'Nome, età e gusti vengono inclusi nei messaggi a '+AIN()+' solo con un\'IA collegata.',sw('useProfile','Condividi il profilo'))}`)}
- ${acc('dati','Dati e privacy','Backup, azzera ascolti, svuota libreria, privacy',`<div class="t">Backup e ripristino</div><p class="sub">Esporta o ripristina cronologia ascolti, nomi modificati nell'app (brani, artisti, album — esclusi quelli salvati direttamente sui file del telefono), profilo (gusti), impostazioni e informazioni offline. Al ripristino puoi scegliere cosa importare; brani e copertine non vengono toccati.</p><div class="t">Cartella di salvataggio</div>${seg('bkdest',s.backupDest||'downloads',[['downloads','Download (automatico)'],['custom','Cartella personalizzata'],['ask','Chiedi ogni volta']])}${(s.backupDest==='custom')?setRow('Cartella scelta',s.backupDirLabel?esc(s.backupDirLabel):'Nessuna cartella selezionata (userà Download)','<button type="button" class="btn alt" data-a="bkdir">'+ic('folder')+' Scegli</button>'):''}${s.lastBackup&&s.lastBackup.path?`<div class="s sync-ok">Ultimo backup verificato: <b>${esc(s.lastBackup.path)}</b> (${Math.max(1,Math.round((s.lastBackup.bytes||0)/1024))} KB · ${new Date(s.lastBackup.ts||Date.now()).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})</div>`:""}<div class="bar"><button class="btn" data-a="bkexp">${ic('down')} Esporta backup</button><label class="btn alt" for="bkIn" tabindex="0" data-a="bkimp">${ic('up')} Ripristina backup</label><button type="button" class="btn alt" data-a="bkpaste">${ic('list')} Ripristina da testo</button>${Object.keys(S.backupIndex||{}).length?`<button class="btn alt" data-a="bklink">${ic('refresh')} Collega brani al backup (${Object.keys(S.backupIndex||{}).length})</button>`:''}</div>${Object.keys(S.backupIndex||{}).length?`<p class="sub">Ci sono ${Object.keys(S.backupIndex||{}).length} brani dal backup non ancora abbinati ai file sul telefono: vengono collegati automaticamente all'avvio e a ogni importazione.</p>`:''}<div class="t secsep">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
- <div class="ffoot">Monster Music · versione 117 · 27 dicembre 2026</div>`;
+ ${acc('dati','Dati e privacy','Backup, azzera ascolti, svuota libreria, privacy',`<div class="t">Backup e ripristino</div><p class="sub">Esporta o ripristina cronologia ascolti, nomi modificati nell'app (brani, artisti, album), profilo (gusti), impostazioni e informazioni offline. Al ripristino puoi scegliere cosa importare; brani e copertine non vengono toccati.</p><div class="t">Cartella di salvataggio</div>${seg('bkdest',s.backupDest||'downloads',[['downloads','Download (automatico)'],['custom','Cartella personalizzata'],['ask','Chiedi ogni volta']])}${(s.backupDest==='custom')?setRow('Cartella scelta',s.backupDirLabel?esc(s.backupDirLabel):'Nessuna cartella selezionata (userà Download)','<button type="button" class="btn alt" data-a="bkdir">'+ic('folder')+' Scegli</button>'):''}${s.lastBackup&&s.lastBackup.path?`<div class="s sync-ok">Ultimo backup verificato: <b>${esc(s.lastBackup.path)}</b> (${Math.max(1,Math.round((s.lastBackup.bytes||0)/1024))} KB · ${new Date(s.lastBackup.ts||Date.now()).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})</div>`:""}<div class="bar"><button class="btn" data-a="bkexp">${ic('down')} Esporta backup</button><label class="btn alt" for="bkIn" tabindex="0" data-a="bkimp">${ic('up')} Ripristina backup</label><button type="button" class="btn alt" data-a="bkpaste">${ic('list')} Ripristina da testo</button>${Object.keys(S.backupIndex||{}).length?`<button class="btn alt" data-a="bklink">${ic('refresh')} Collega brani al backup (${Object.keys(S.backupIndex||{}).length})</button>`:''}</div>${Object.keys(S.backupIndex||{}).length?`<p class="sub">Ci sono ${Object.keys(S.backupIndex||{}).length} brani dal backup non ancora abbinati ai file sul telefono: vengono collegati automaticamente all'avvio e a ogni importazione.</p>`:''}<div class="t secsep">Eliminazione dati</div><div class="bar"><button class="btn bad" data-a="resethist">${ic('trash')} Azzera ascolti</button><button class="btn bad" data-a="clearlib">${ic('trash')} Svuota libreria</button></div><p class="sub">Svuotare la libreria toglie solo le copie dentro l'app: i file originali sul telefono restano dove sono.</p><div class="t secsep">Privacy</div><div class="privwrap">${privacyHtml()}</div>`)}
+ <div class="ffoot">Monster Music · versione 118 · 28 dicembre 2026</div>`;
 }
 function profSheet(){
  const p=S.profile,f=(id,l,v,ph)=>`<label>${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||''}" autocomplete="off"></label>`;
@@ -5050,10 +5044,6 @@ function renArtSheet(n){
  openSheet('ren',`<div class="grab"></div><h2 style="margin-top:0">Rinomina <span class="hl">artista</span></h2>
  <form class="form" id="renartf" data-old="${esc(n)}"><label>Nuovo nome<input id="r_name" value="${esc(n)}" list="artl2" required><datalist id="artl2">${artists().map(a=>`<option value="${esc(a)}">`).join('')}</datalist></label>
  <p class="sub" style="margin:0">Il nome cambia su tutti i brani di questo artista. Se scrivi il nome di un altro artista, i due si uniscono.</p>
- <div class="edit-scope"><div class="t">Dove applicare la modifica</div>
-  <label class="edit-scope-opt"><input type="radio" name="r_scope" value="app" checked><div><b>Solo nell'app (incluso nel backup)</b><small>Salva il nuovo nome artista dentro Monster Music e lo include nel backup.</small></div></label>
-  <label class="edit-scope-opt"><input type="radio" name="r_scope" value="device"><div><b>Sui file del telefono (escluso dal backup)</b><small>Scrive il nuovo nome artista nei file audio sul telefono e lo esclude dal backup.</small></div></label>
- </div>
  <div class="bar"><button class="btn">${ic('plus')} Salva</button><button type="button" class="btn alt" data-a="closeall">Annulla</button></div></form>`);
 }
 function editPlSheet(id){
@@ -6524,11 +6514,7 @@ function editSheet(id){
  <label>Album<input id="e_album" value="${esc(albumDisplay(s))}" data-prev="${esc(albumDisplay(s))}">${S.settings.albumOnline&&s.webAlbum&&!s.webAlbumOff?`<span class="s" style="white-space:normal;font-size:14px">Album reale trovato online (nel file era: «${esc(s.album||'vuoto')}»). Modificalo se preferisci un altro nome.</span>`:""}<div class="bar" style="margin:6px 0 0"><button type="button" class="btn alt" data-a="findalbum" data-id="${s.id}" style="font-size:15px;padding:6px 12px">${ic('search')} Cerca vero album online</button></div></label>
  <div class="two"><label>Anno<input id="e_year" inputmode="numeric" value="${esc(s.year)}"></label><label>Genere<input id="e_genre" value="${esc(genreDisplay(s))}" data-prev="${esc(genreDisplay(s))}" placeholder="Es. Rock, Hip-Hop, Pop…"></label></div><div class="bar" style="margin:-4px 0 2px"><button type="button" class="btn alt" data-a="findgenre" data-id="${s.id}" style="font-size:15px;padding:6px 12px">${ic('search')} Cerca vero genere online</button></div>
  <label>Cartella<select id="e_folder">${fo}</select></label>
- <div class="edit-scope"><div class="t">Dove applicare la modifica</div>
-  <label class="edit-scope-opt"><input type="radio" name="e_scope" value="app"${s.editScope!=='device'?' checked':''}><div><b>Solo nell'app (incluso nel backup)</b><small>Salva i nuovi nomi dentro Monster Music e li esporta/ripristina col backup.</small></div></label>
-  <label class="edit-scope-opt"><input type="radio" name="e_scope" value="device"${s.editScope==='device'?' checked':''}><div><b>Sul file del telefono (escluso dal backup)</b><small>Aggiorna direttamente il file audio scaricato sul telefono; non viene messo nel backup.</small></div></label>
- </div>
- <div class="bar"><button class="btn">${ic('plus')} Salva</button>${isCapNative&&s.capUri?`<button type="button" class="btn alt" data-a="inspecttags" data-id="${s.id}">🔍 Tag nel file</button>`:""}<button type="button" class="btn alt" data-a="closeall">Annulla</button><button type="button" class="btn bad" data-a="delsong" data-id="${s.id}">${ic('trash')} Elimina</button></div>
+ <div class="bar"><button class="btn">${ic('plus')} Salva</button><button type="button" class="btn alt" data-a="closeall">Annulla</button><button type="button" class="btn bad" data-a="delsong" data-id="${s.id}">${ic('trash')} Elimina</button></div>
  </form>`);
 }
 function pickerSheet(){
@@ -6899,28 +6885,6 @@ function applyTags(s,t){
  if(!s.fileOrig)s.fileOrig={title:s.title||'',artist:s.artist||'',album:s.album||''};
 }
 function snapFileOrig(s){if(s&&!s.fileOrig)s.fileOrig={title:s.title||'',artist:s.artist||'',album:s.album||''}}
-async function writeSongToDevice(s,opts){
- const o=opts||{};
- const fp=capFP();
- if(!isCapNative||!s||!s.capUri||!fp||typeof fp.writeAudioMetadata!=='function')return {ok:false,reason:'unsupported'};
- try{
-  const r=await fp.writeAudioMetadata({uri:s.capUri,title:s.title||'',artist:s.artist||'',album:s.album||'',year:s.year||'',genre:s.genre||'',onlyArtist:!!o.onlyArtist,clearEmpty:!!o.clearEmpty});
-  if(r&&r.saved){
-   if(r.uri)s.capUri=r.uri;
-   if(r.name&&s.rel){
-    const parts=s.rel.split('/');parts[parts.length-1]=r.name;s.rel=parts.join('/');
-   }
-   s.fileOrig={title:s.title||'',artist:s.artist||'',album:s.album||''};
-   s.editScope='device';
-   return {ok:true,mode:r.mode||'tags',verifiedArtist:r.verifiedArtist||'',replaced:!!r.replaced,replaceErr:r.replaceErr||'',msArtist:r.msArtist||'',rawTags:r.rawTags||''};
-  }
-  const rsn=(r&&r.needsWritePermission)?'perm':((r&&r.unsupportedFormat)?'format':'fail');
-  return {ok:false,reason:rsn,error:(r&&r.error)||'',ext:(r&&r.ext)||''};
- }catch(e){
-  const msg=String(e&&e.message||e||'');
-  return {ok:false,reason:/permission|security|write/i.test(msg)?'perm':'fail',error:msg};
- }
-}
 const LYR_OK=/\.(lrc|txt)$/i;
 const LRC_TAG_RE=/\[\s*(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\s*\]/g;
 const hasLrcTags=t=>/^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/m.test(String(t||''));
@@ -9198,7 +9162,6 @@ document.addEventListener('click',e=>{
  case'prev':step(-1);break;
  case'openplayer':if(!e.target.closest('.ib'))openSheet('player',''),renderPlayer();break;
  case'edit':e.stopPropagation();editSheet(id);break;
- case'inspecttags':{const s=byId(id),fp=capFP();if(!s||!s.capUri||!fp||typeof fp.inspectAudioTags!=='function'){toast('Ispezione tag disponibile solo nell\'APK Android');break}toast('Leggo i tag reali dal file…');fp.inspectAudioTags({uri:s.capUri}).then(r=>{openSheet('taginfo',`<div class="grab"></div><h2 style="margin-top:0">Tag reali nel <span class="hl">file</span></h2><div class="list"><div class="setrow sk"><div style="min-width:0"><div class="t">File sul telefono</div><div class="s" style="white-space:normal;word-break:break-all">${esc(r.absPath||r.name||'—')} (${Math.round((r.bytes||0)/1024)} KB · tree:${r.isTree?'sì':'no'} · parent:${r.hasParent?'sì':'no'})</div></div></div><div class="setrow sk"><div style="min-width:0"><div class="t">Letto da Android (MMR)</div><div class="s" style="white-space:normal">Artista: <b>${esc(r.mmrArtist||'(vuoto)')}</b> · AlbumArtist: <b>${esc(r.mmrAlbumArtist||'(vuoto)')}</b> · Author: <b>${esc(r.mmrAuthor||'(vuoto)')}</b> · Album: <b>${esc(r.mmrAlbum||'(vuoto)')}</b></div></div></div><div class="setrow sk"><div style="min-width:0"><div class="t">Database Android (MediaStore / Files)</div><div class="s" style="white-space:normal">Artista: <b>${esc(r.msArtist||'(non leggibile senza permesso media)')}</b></div></div></div><div class="setrow sk"><div style="min-width:0"><div class="t">Tag grezzi dentro i byte del file</div><div class="s" style="white-space:normal;word-break:break-word;font-size:13.5px">${esc(r.rawTags||'(nessun tag Vorbis trovato)')}</div></div></div></div><div class="bar"><button type="button" class="btn alt" data-a="edit" data-id="${s.id}">Torna a modifica</button><button type="button" class="btn" data-a="closeall">Chiudi</button></div>`)},err=>{toast('Errore lettura tag: '+(err&&err.message||err))});break}
  case'fsort':S.settings.folderSort=id;save();render(true);break;
  case'fsortrev':{S.settings.folderSortRev=!S.settings.folderSortRev;buzz(5);save();t.classList.toggle('up',!!S.settings.folderSortRev);t.setAttribute('aria-pressed',String(!!S.settings.folderSortRev));const fd=$('#fdetailList');if(fd&&ui.detail&&ui.detail.t==='folder'){fd.innerHTML=folderDetailSongsHtml(ui.detail.id);markNow(true);refreshMarquee(fd);syncEdgeBlurs();if(CHUNK_JOB)startChunks()}else render(true);break}
  case'asort':{ui.asort=id;const al=$('#alist');if(al){al.innerHTML=artList();refreshMarquee(al);syncEdgeBlurs();if(CHUNK_JOB)startChunks()}else render(true);break}
@@ -9434,11 +9397,11 @@ function createNewFolder(){
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target;
  if(f.id==='ytlinkf'){const s=cur(),raw=$('#ytlinkin')?$('#ytlinkin').value.trim():'',vid=parseYtId(raw);if(!vid){toast('Link o ID YouTube non valido');return}if(s){s.ytId=vid;delete s.ytTitle;delete s.ytAuthor;save();YT.pickOpen=false;ytMountVideo(s,vid,YT.mute?0:P.pos);toast('Video YouTube collegato!')}return}
- if(f.id==='editf'){const s=byId(f.dataset.id),prevAuto=origArtistsOf(s).join(', '),eo=$('#e_orig')?$('#e_orig').value.trim():'';const scEl=f.querySelector('input[name="e_scope"]:checked'),wantDev=scEl&&scEl.value==='device';snapFileOrig(s);const nt=$('#e_title').value.trim()||s.title,na=$('#e_artist').value.trim()||s.artist;if(nt!==s.title||na!==s.artist){delete s.ytId;delete s.ytTitle;delete s.ytAuthor;YT.cands.delete(String(s.id))}s.title=nt;s.artist=na;{const ea=$('#e_album').value.trim(),pa=$('#e_album').dataset.prev||'';if(ea!==pa){s.album=ea;if(S.settings.albumOnline&&s.webAlbum&&ea!==s.webAlbum)s.webAlbumOff=true;else if(S.settings.albumOnline&&ea===s.webAlbum)delete s.webAlbumOff}}s.year=$('#e_year').value.trim();{const eg=$('#e_genre').value.trim(),pg=$('#e_genre').dataset.prev||'';if(eg!==pg){s.genre=eg;if(eg){s.genreEdited=true;if(s.webGenre&&eg!==cleanRealGenre(s.webGenre))s.webGenreOff=true;else delete s.webGenreOff}else{delete s.genreEdited;s.webGenre='';s.webGenreOff=true}}}s.folder=$('#e_folder').value;if(eo){if(eo!==prevAuto||s.origArtist){s.origArtist=eo;s.origEdited=true;delete s.origOff}}else if(s.origArtist||prevAuto){s.origArtist='';s.origOff=true;s.origEdited=true}s.edited=true;s.editScope=wantDev?'device':'app';save();closeSheet();render(true);renderMini();if(sheetKind==='player')updatePlayer();if(selMode)exitSel();if(wantDev){toast('Aggiorno i tag del file sul telefono…');writeSongToDevice(s,{onlyArtist:false,clearEmpty:true}).then(r=>{if(r.ok){save();render(true);renderMini();toast('Tag del file aggiornati e verificati sul telefono (escluso dal backup)')}else{s.editScope='app';save();toast(r.reason==='perm'?'Permesso di scrittura non attivo su questa cartella: vai in Cartelle → Sincronizza una volta. Salvato intanto nell\'app.':(r.reason==='format'?'Formato file'+(r.ext?' ('+r.ext+')':'')+' non supportato per la scrittura tag: salvato nell\'app (nel backup).':'Errore modifica file'+(r.error?' ('+r.error+')':'')+': salvato nell\'app (nel backup).'))}})}else{toast('Brano aggiornato (incluso nel backup)')}if(Object.keys(S.backupIndex||{}).length){reconcileBackupForSongs().then(n=>{if(n){save();render(true);renderMini();toast('Collegati '+n+(n===1?' brano':' brani')+' al backup')}})}}
+ if(f.id==='editf'){const s=byId(f.dataset.id),prevAuto=origArtistsOf(s).join(', '),eo=$('#e_orig')?$('#e_orig').value.trim():'';snapFileOrig(s);const nt=$('#e_title').value.trim()||s.title,na=$('#e_artist').value.trim()||s.artist;if(nt!==s.title||na!==s.artist){delete s.ytId;delete s.ytTitle;delete s.ytAuthor;YT.cands.delete(String(s.id))}s.title=nt;s.artist=na;{const ea=$('#e_album').value.trim(),pa=$('#e_album').dataset.prev||'';if(ea!==pa){s.album=ea;if(S.settings.albumOnline&&s.webAlbum&&ea!==s.webAlbum)s.webAlbumOff=true;else if(S.settings.albumOnline&&ea===s.webAlbum)delete s.webAlbumOff}}s.year=$('#e_year').value.trim();{const eg=$('#e_genre').value.trim(),pg=$('#e_genre').dataset.prev||'';if(eg!==pg){s.genre=eg;if(eg){s.genreEdited=true;if(s.webGenre&&eg!==cleanRealGenre(s.webGenre))s.webGenreOff=true;else delete s.webGenreOff}else{delete s.genreEdited;s.webGenre='';s.webGenreOff=true}}}s.folder=$('#e_folder').value;if(eo){if(eo!==prevAuto||s.origArtist){s.origArtist=eo;s.origEdited=true;delete s.origOff}}else if(s.origArtist||prevAuto){s.origArtist='';s.origOff=true;s.origEdited=true}s.edited=true;delete s.editScope;save();closeSheet();render(true);renderMini();if(sheetKind==='player')updatePlayer();if(selMode)exitSel();toast('Brano aggiornato');if(Object.keys(S.backupIndex||{}).length){reconcileBackupForSongs().then(n=>{if(n){save();render(true);renderMini();toast('Collegati '+n+(n===1?' brano':' brani')+' al backup')}})}}
  if(f.id==='bkpastef'){const raw=$('#bkpasteIn')?$('#bkpasteIn').value.trim():'';if(!raw){toast('Incolla prima il testo del backup');return}importBackupRaw(raw);return}
  if(f.id==='newpl'){createNewPlaylist();return}
  if(f.id==='editplf'){const p=S.playlists.find(x=>String(x.id)===String(f.dataset.id)),nn=($('#ep_name')?$('#ep_name').value:'').trim();if(!p)return;if(!nn){toast('Scrivi un nome per la playlist');if($('#ep_name'))$('#ep_name').focus();return}p.name=nn;save();closeSheet();render(true);toast('Playlist rinominata');return}
- if(f.id==='renartf'){const old=f.dataset.old,nn=$('#r_name').value.trim();if(!nn)return;const ok=akey(old),scEl=f.querySelector('input[name="r_scope"]:checked'),wantDev=scEl&&scEl.value==='device',changedFiles=[];S.songs.forEach(s=>{if(hasOwnArtist(s,old)){snapFileOrig(s);const list=songArtists(s).map(a=>akey(a)===ok?nn:a);const seen=new Set(),ded=[];for(const a of list){const k=akey(a);if(!seen.has(k)){seen.add(k);ded.push(a)}}s.artist=ded.join(', ');s.edited=true;s.editScope=wantDev?'device':'app';changedFiles.push(s)}if(hasOrigArtist(s,old)){snapFileOrig(s);const olist=origArtistsOf(s).map(a=>akey(a)===ok?nn:a);const seen=new Set(),ded=[];for(const a of olist){const k=akey(a);if(!seen.has(k)){seen.add(k);ded.push(a)}}s.origArtist=ded.join(', ');s.origEdited=true;delete s.origOff;s.edited=true;if(!s.editScope)s.editScope='app'}});save();closeSheet();ui.detail={t:'art',id:nn};render(true);renderMini();if(wantDev&&changedFiles.length){toast('Aggiorno i tag di '+changedFiles.length+' file sul telefono…');(async()=>{let okN=0,repN=0,permErr=false,fmtErr=false,lastErr='',repErr='',msSeen='';for(const s of changedFiles){const r=await writeSongToDevice(s,{onlyArtist:true,clearEmpty:false});if(r.ok){okN++;if(r.replaced)repN++;if(!r.replaced&&r.replaceErr&&!repErr)repErr=r.replaceErr;if(r.msArtist&&!msSeen)msSeen=r.msArtist}else{s.editScope='app';if(r.reason==='perm')permErr=true;if(r.reason==='format')fmtErr=true;if(r.error)lastErr=r.error}}save();render(true);renderMini();if(okN===changedFiles.length)toast('Tag «'+nn+'» scritto su '+okN+' file'+(repN===okN?' · sostituiti '+repN+'/'+okN+(msSeen?' · MediaStore: '+msSeen:''):' · no-replace'+(repErr?' ('+repErr+')':'')));else if(okN>0)toast('Aggiornati '+okN+' su '+changedFiles.length+' file sul telefono'+(lastErr?' ('+lastErr+')':'')+'; gli altri restano nel backup');else toast(permErr?'Vai in Cartelle → Sincronizza una volta per dare il permesso di scrittura. Salvato intanto nell\'app.':(fmtErr?'Formato file non supportato per la scrittura tag: salvato nell\'app (nel backup).':'Errore modifica file'+(lastErr?' ('+lastErr+')':'')+': salvato nell\'app (nel backup).'))})()}else{toast('Artista rinominato (incluso nel backup)')}if(Object.keys(S.backupIndex||{}).length){reconcileBackupForSongs().then(n=>{if(n){save();render(true);renderMini();toast('Collegati '+n+(n===1?' brano':' brani')+' al backup')}})}}
+ if(f.id==='renartf'){const old=f.dataset.old,nn=$('#r_name').value.trim();if(!nn)return;const ok=akey(old);S.songs.forEach(s=>{if(hasOwnArtist(s,old)){snapFileOrig(s);const list=songArtists(s).map(a=>akey(a)===ok?nn:a);const seen=new Set(),ded=[];for(const a of list){const k=akey(a);if(!seen.has(k)){seen.add(k);ded.push(a)}}s.artist=ded.join(', ');s.edited=true;delete s.editScope}if(hasOrigArtist(s,old)){snapFileOrig(s);const olist=origArtistsOf(s).map(a=>akey(a)===ok?nn:a);const seen=new Set(),ded=[];for(const a of olist){const k=akey(a);if(!seen.has(k)){seen.add(k);ded.push(a)}}s.origArtist=ded.join(', ');s.origEdited=true;delete s.origOff;s.edited=true;delete s.editScope}});save();closeSheet();ui.detail={t:'art',id:nn};render(true);renderMini();toast('Artista rinominato');if(Object.keys(S.backupIndex||{}).length){reconcileBackupForSongs().then(n=>{if(n){save();render(true);renderMini();toast('Collegati '+n+(n===1?' brano':' brani')+' al backup')}})}}
  if(f.id==='aikeyf'){const k=f.dataset.k;S.settings[k]=$('#k_val').value.trim();const m=$('#k_model');if(m&&m.value.trim())S.settings.geminiModel=m.value.trim();save();closeSheet();render(true);toast(S.settings[k]?'Chiave salvata':'Chiave rimossa')}
  if(f.id==='ainamef'){S.settings.aiName=$('#ai_n').value.trim().slice(0,20);save();applyAIName();closeSheet();render(true);renderChat();toast('Nome salvato')}
  if(f.id==='proff'){const g=i=>$('#'+i).value.trim();let age=parseInt(g('p_age'),10);if(!(age>=3&&age<=110))age='';S.profile={first:g('p_first'),last:g('p_last'),user:g('p_user'),sex:$('#p_sex').value,age:age===''?'':String(age),city:g('p_city'),genres:g('p_genres'),artists:g('p_artists'),when:g('p_when'),notes:g('p_notes')};save();closeSheet();render(true);toast('Profilo salvato')}
