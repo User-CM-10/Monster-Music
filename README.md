@@ -7,26 +7,21 @@
 
 ## 📸 Screenshot
 
-<p align="center">
-  <img src="screenshots/home.png" width="210" alt="Home">
-  <img src="screenshots/brani.png" width="210" alt="Brani">
-  <img src="screenshots/cartelle.png" width="210" alt="Cartelle">
-  <img src="screenshots/artisti.png" width="210" alt="Artisti">
-</p>
+<img width="864" height="1928" alt="210087" src="https://github.com/user-attachments/assets/fadac4f1-adf9-4c75-8802-3dcb34da96e3" />
+<img width="864" height="1928" alt="210086" src="https://github.com/user-attachments/assets/580222a0-be0a-424d-91a5-27a3b30916fa" />
+<img width="864" height="1928" alt="210085" src="https://github.com/user-attachments/assets/e1747a7e-65aa-47c8-b921-21e961941621" />
+<img width="864" height="1928" alt="210084" src="https://github.com/user-attachments/assets/ea413645-6a97-4425-b9fe-2e2fe1d27e45" />
+<img width="864" height="1928" alt="210083" src="https://github.com/user-attachments/assets/02cad1ca-d200-4e48-9ec5-c73cb98b258c" />
+<img width="864" height="1928" alt="210082" src="https://github.com/user-attachments/assets/edde3dd6-b37a-40fd-92d2-a46bf47123d2" />
+<img width="864" height="1928" alt="210079" src="https://github.com/user-attachments/assets/3ab91f47-547a-44ac-8aca-bca213a1ab4d" />
+<img width="864" height="1928" alt="210080" src="https://github.com/user-attachments/assets/6dfd6a40-5f6f-42e5-8201-fd5411b529b4" />
+<img width="864" height="1928" alt="210081" src="https://github.com/user-attachments/assets/3950940f-e301-43f1-b7cd-7f454d1554b6" />
+<img width="864" height="1928" alt="210078" src="https://github.com/user-attachments/assets/74e618f3-47f0-49be-99ba-db2e5ea7a681" />
+<img width="864" height="1928" alt="210075" src="https://github.com/user-attachments/assets/ba95ee21-d14d-4968-b888-2732fc639748" />
+<img width="864" height="1928" alt="210076" src="https://github.com/user-attachments/assets/e082ae21-c5a5-4745-b64d-ebe36d8fe83d" />
+<img width="864" height="1928" alt="210077" src="https://github.com/user-attachments/assets/f6e1a66f-97a7-422c-bb40-88fa0595c190" />
+<img width="864" height="1928" alt="210074" src="https://github.com/user-attachments/assets/bc9dcf0e-69bd-4ab5-869a-3b15d30f5df4" />
 
-<p align="center">
-  <img src="screenshots/shorts-per-te.png" width="210" alt="Shorts Per te">
-  <img src="screenshots/shorts-rispolvera.png" width="210" alt="Shorts Rispolvera">
-  <img src="screenshots/shorts-consigliate.png" width="210" alt="Shorts Consigliate">
-  <img src="screenshots/top.png" width="210" alt="Top e Statistiche">
-</p>
-
-<p align="center">
-  <img src="screenshots/nota.png" width="210" alt="Assistente Nota">
-  <img src="screenshots/temi.png" width="210" alt="Temi e Stili">
-  <img src="screenshots/impostazioni-1.png" width="210" alt="Impostazioni">
-  <img src="screenshots/impostazioni-2.png" width="210" alt="Impostazioni Libreria e AI">
-</p>
 
 ---
 
