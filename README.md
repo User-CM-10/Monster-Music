@@ -64,3 +64,11 @@ Una volta salvati i brani in una cartella del telefono:
 ### 🔄 Aggiornamenti automatici con Obtainium
 Se usi **Obtainium**, incolla questo link per ricevere in automatico ogni nuova versione dell'app:
 
+---
+
+## 🤖 Trasparenza e sviluppo
+
+**Monster Music** è un progetto personale ideato, progettato, testato e curato da me.  
+Per la scrittura, la sistemazione e la correzione del codice (HTML, JavaScript e parte Android) ho utilizzato **Gemini** e **Claude**.
+
+Mi piace essere trasparente sugli strumenti che uso: l'obiettivo resta creare un lettore musicale utile, gratuito e migliorato passo dopo passo grazie ai test reali.
